@@ -106,14 +106,15 @@ class TestResultActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
             setTypeface(null, Typeface.BOLD)
         })
+        val allOk = passed == report.size
         root.addView(TextView(this).apply {
-            text = "PASS"
-            setTextColor(Color.BLACK)
-            textSize = 28f
+            text = if (allOk) "FULLY PROTECTED" else "INCOMPLETE"
+            setTextColor(if (allOk) Color.BLACK else Color.WHITE)
+            textSize = 24f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (passed == report.size) "#2EE6A8" else "#FF5A5F"))
+                setColor(Color.parseColor(if (allOk) "#2EE6A8" else "#B3261E"))
                 cornerRadius = dp(12).toFloat()
             }
             setPadding(0, dp(14), 0, dp(14))
@@ -125,6 +126,8 @@ class TestResultActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "$passed / ${report.size} checks ok"
+            text = if (allOk) "$passed / ${report.size} checks ok — WhatsApp is blocked on this device"
+            else "$passed / ${report.size} checks ok — grant the missing items in the uniShield app"
             setTextColor(Color.parseColor("#8A97A5"))
             textSize = 13f
             setPadding(0, dp(8), 0, dp(16))

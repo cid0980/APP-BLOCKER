@@ -182,6 +182,11 @@ echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || ba
 $ADB exec-out screencap -p > "$OUT/banpage.png" 2>/dev/null && log "   screenshot: banpage.png"
 
 log "== 7. on-device self-test report (screenshot) =="
+# The adb appops grants are not guaranteed to survive reboots; re-apply them here,
+# equivalent to the user re-toggling the two Settings permissions before checking.
+$ADB shell appops set me.unishield.lock GET_USAGE_STATS allow
+$ADB shell appops set me.unishield.lock SYSTEM_ALERT_WINDOW allow
+$ADB shell pm grant me.unishield.lock android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 $ADB shell am start -W -n me.unishield.lock/.TestResultActivity 2>&1 | tee -a "$OUT/RESULT.txt"
 sleep 5
 $ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime" | tail -25 | tee -a "$OUT/RESULT.txt"

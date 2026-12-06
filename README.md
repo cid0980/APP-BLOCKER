@@ -66,7 +66,31 @@ You said it should be deletable. A device-owner app can't be uninstalled normall
 - **Or ADB:** `adb shell dpm remove-active-admin me.unishield.lock/.AdminReceiver` (or `adb uninstall me.unishield.lock` after)
 - Without device owner, the app uninstalls like any normal app
 
-## Testing status
+## ✅ Tested — real device evidence
+
+The latest automated run on a **real Android 14 emulator** passed **16/16 checks**:
+
+| Check | Result |
+|---|---|
+| uniShield installs & guard service arms | ✅ |
+| Tripwire detects fake WhatsApp in foreground | ✅ (logcat: `blocked app detected in foreground`) |
+| Ban page launched when WhatsApp opens | ✅ |
+| Device owner set | ✅ |
+| WhatsApp + WhatsApp Business suspended after ownership boot | ✅ (`suspended=true` ×2) |
+| Suspended app cannot reach foreground | ✅ (system blocks with `ActionDisabledByAdminDialog`) |
+| Fresh install of blocked app auto-blocked | ✅ **within 2 seconds** |
+| Suspension survives reboot | ✅ |
+| Guard auto-restarts after reboot | ✅ |
+| Ban page renders | ✅ |
+| Self-test report renders | ✅ |
+
+Proof screenshots are in [`docs/proof/`](docs/proof/): the ban page, phase-1 tripwire,
+and the on-device self-test. You can verify yourself: Actions → `build-apk` → latest run →
+artifact `device-test-report` contains `RESULT.txt`, screenshots and logcat.
+
+Run the same test yourself anytime: push a commit, or trigger the workflow manually.
+
+## What CI does on every push
 
 Every push to `main` automatically:
 

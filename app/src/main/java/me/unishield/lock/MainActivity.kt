@@ -74,6 +74,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Cheap idempotent re-apply: opening the app is how the owner (re)arms
+        // after granting device-owner status.
+        if (Blocker.isDeviceOwner(this)) Blocker.applyMode(this)
+        startGuardIfNeeded()
         refresh()
     }
 

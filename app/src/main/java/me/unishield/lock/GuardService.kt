@@ -67,7 +67,13 @@ class GuardService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForeground(NOTIF_ID, buildNotification())
+        Log.i(TAG, "service onCreate pid=${android.os.Process.myPid()}")
+        try {
+            startForeground(NOTIF_ID, buildNotification())
+        } catch (t: Throwable) {
+            // Never let the guard die over notification plumbing.
+            Log.e(TAG, "startForeground failed: ${t.javaClass.simpleName}: ${t.message}", t)
+        }
         running = true
         // If this service was started by the system (e.g. restart), make sure
         // the apps are still blocked per the selected mode.

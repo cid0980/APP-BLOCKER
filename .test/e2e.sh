@@ -93,15 +93,18 @@ log "   dpm: $do_out"
 echo "$do_out" | grep -qi "Success" && ok "device owner set" || bad "device owner not set"
 sleep 5
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -20 | tee -a "$OUT/RESULT.txt"
+log "   app process(es): $(($ADB shell ps -A 2>/dev/null | grep unishield | awk '{print $2}' | tr '\n' ' '))"
 log "   dumpsys package User0 block:"
 $ADB shell dumpsys package com.whatsapp 2>/dev/null | tr -d '\r' | grep -A3 "User 0:" | tee -a "$OUT/RESULT.txt"
 st=$(susp_state com.whatsapp)
 log "   com.whatsapp suspended state right after ownership: ${st:-missing}"
 [ "${st:-}" = "true" ] && ok "app blocked immediately on becoming device owner" || bad "app not blocked after device owner"
 
-log "   -- re-arm guard to force applyMode --"
-$ADB shell am broadcast -a me.unishield.lock.START_GUARD -p me.unishield.lock >/dev/null 2>&1 || true
-sleep 12
+log "   -- reopen app (fresh process sees device-owner state) --"
+$ADB shell am force-stop me.unishield.lock
+sleep 1
+$ADB shell am start -W -n me.unishield.lock/.MainActivity 2>&1 | tee -a "$OUT/RESULT.txt"
+sleep 8
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -12 | tee -a "$OUT/RESULT.txt"
 st=$(susp_state com.whatsapp)
 [ "${st:-}" = "true" ] && ok "app blocked after re-arm" || bad "still not blocked after re-arm"
@@ -140,15 +143,17 @@ $ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "Gu
   && ok "guard auto-restarted after reboot" || bad "guard did not restart"
 
 log "== 6. ban page visual proof =="
-$ADB shell am start -n me.unishield.lock/.MainActivity --ez preview_ban true >/dev/null 2>&1
-sleep 4
+$ADB shell am start -W -n me.unishield.lock/.MainActivity --ez preview_ban true 2>&1 | tee -a "$OUT/RESULT.txt"
+sleep 5
+$ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime|unishield" | tail -25 | tee -a "$OUT/RESULT.txt"
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || bad "ban page failed to render"
 $ADB exec-out screencap -p > "$OUT/banpage.png" 2>/dev/null && log "   screenshot: banpage.png"
 
 log "== 7. on-device self-test report (screenshot) =="
-$ADB shell am start -n me.unishield.lock/.TestResultActivity >/dev/null 2>&1
-sleep 4
+$ADB shell am start -W -n me.unishield.lock/.TestResultActivity 2>&1 | tee -a "$OUT/RESULT.txt"
+sleep 5
+$ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime" | tail -25 | tee -a "$OUT/RESULT.txt"
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "TestResultActivity" && ok "self-test report renders" || bad "self-test report failed"
 $ADB exec-out screencap -p > "$OUT/selftest.png" 2>/dev/null && log "   screenshot: selftest.png"

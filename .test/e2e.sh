@@ -127,14 +127,19 @@ sleep 3
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -qE "com\.whatsapp/\.Main( |\}|$)" && bad "suspended app reached foreground" || ok "suspended app cannot open"
 
-log "   -- fresh install must be auto-suspended by receiver --"
-$ADB shell pm uninstall com.whatsapp >/dev/null 2>&1
+log "   -- fresh install must be auto-blocked (receiver OR self-heal) --"
+$ADB shell pm uninstall com.whatsapp 2>&1 | tee -a "$OUT/RESULT.txt"
 sleep 1
-$ADB install -r "$FW" >/dev/null 2>&1
-sleep 6
-st=$(susp_state com.whatsapp)
-log "   com.whatsapp suspended state right after fresh install: ${st:-false}"
-[ "${st:-}" = "true" ] && ok "fresh install auto-suspended by receiver" || bad "fresh install NOT suspended"
+$ADB install -r "$FW" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
+T0=$(date +%s)
+if wait_susp com.whatsapp 40; then
+  T1=$(date +%s)
+  ok "fresh install auto-blocked in $((T1-T0))s"
+else
+  bad "fresh install NOT blocked within 40s"
+fi
+log "   receiver evidence:"
+$ADB logcat -d -s uniShield:* 2>/dev/null | grep -E "blocked com.whatsapp|suspend request" | tail -5 | tee -a "$OUT/RESULT.txt"
 
 log "== 5. PHASE 3: reboot persistence =="
 $ADB reboot

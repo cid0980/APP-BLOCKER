@@ -1,0 +1,236 @@
+package me.unishield.lock
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+
+/**
+ * Foreground service that watches for WhatsApp / WhatsApp Business coming to the
+ * foreground and slams the "banned" page over it, then blocks the app via
+ * device-owner powers. Designed to survive reboots (START_STICKY + BootReceiver).
+ */
+class GuardService : Service() {
+
+    companion object {
+        const val ACTION_KICK = "me.unishield.lock.KICK"
+        const val EXTRA_REASON = "reason"
+        const val ACTION_START = "me.unishield.lock.START"
+
+        private const val TAG = "uniShield"
+        private const val CHANNEL_ID = "guard"
+        private const val NOTIF_ID = 1
+        private const val BAN_COOLDOWN_MS = 12_000L
+        private const val USAGE_THROTTLE_MS = 2_500L
+        private const val POLL_MS = 400L
+
+        @Volatile
+        var running = false
+            private set
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var banUntil = 0L
+    private var lastUsageCheck = 0L
+    private var blockedInForeground = false
+    private var tickCount = 0L
+
+    private var overlayView: TextView? = null
+    private var overlayManager: WindowManager? = null
+
+    private val pulse = object : Runnable {
+        override fun run() {
+            try {
+                tick()
+            } catch (t: Throwable) {
+                Log.w(TAG, "tick failed", t)
+            }
+            handler.postDelayed(this, POLL_MS)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        startForeground(NOTIF_ID, buildNotification())
+        running = true
+        // If this service was started by the system (e.g. restart), make sure
+        // the apps are still blocked per the selected mode.
+        if (Blocker.isDeviceOwner(this)) Blocker.applyMode(this)
+        handler.post(pulse)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_KICK) {
+            val reason = intent.getStringExtra(EXTRA_REASON) ?: "activity"
+            handler.post { triggerBan(reason) }
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        removeOverlay()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ loop
+
+    private fun tick() {
+        tickCount++
+        val now = System.currentTimeMillis()
+
+        // Self-heal: every ~10 s re-apply the block. Catches missed broadcasts
+        // (app updated while phone idle), service restarts and factory-app wiggle.
+        if (tickCount % 25 == 0L && Blocker.isDeviceOwner(this)) {
+            if (Blocker.blockedState(this) != true) Blocker.applyMode(this)
+        }
+
+        // If device-owner mode already has the apps suspended, nothing can open
+        // them — no need to run the usage-events tripwire (and no stale events).
+        if (Blocker.isDeviceOwner(this) && Blocker.blockedState(this) == true) {
+            removeOverlay()
+            return
+        }
+
+        if (now < banUntil) return
+        if (!windowFocusedOnBlocked()) {
+            removeOverlay()
+            return
+        }
+        triggerBan("activity")
+    }
+
+    private fun windowFocusedOnBlocked(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastUsageCheck < USAGE_THROTTLE_MS) return blockedInForeground
+        lastUsageCheck = now
+
+        val usage = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return blockedInForeground
+        var inFg = false
+        try {
+            val events = usage.queryEvents(now - 8_000, now)
+            val e = UsageEvents.Event()
+            while (events != null && events.hasNextEvent() && events.getNextEvent(e)) {
+                when (e.eventType) {
+                    UsageEvents.Event.MOVE_TO_FOREGROUND -> inFg = e.packageName in Blocker.BLOCKED
+                    UsageEvents.Event.MOVE_TO_BACKGROUND ->
+                        if (e.packageName in Blocker.BLOCKED) inFg = false
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "usage query failed", t)
+            return blockedInForeground
+        }
+        blockedInForeground = inFg
+        return inFg
+    }
+
+    // ------------------------------------------------------------------ ban
+
+    private fun triggerBan(reason: String) {
+        val app = applicationContext
+        banUntil = System.currentTimeMillis() + BAN_COOLDOWN_MS
+        showOverlay()
+
+        // 1) Full-screen "banned" page over whatever is showing.
+        //    Background-activity-launch is permitted because we hold SYSTEM_ALERT_WINDOW
+        //    (and in full mode also device-owner).
+        try {
+            val i = Intent(app, BanPageActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+            i.putExtra(EXTRA_REASON, reason)
+            app.startActivity(i)
+        } catch (t: Throwable) {
+            Log.w(TAG, "ban page launch failed", t)
+        }
+
+        // 2) Device-owner block: suspend (force-stop + greyed icon) or hide, per mode.
+        Blocker.applyMode(app)
+        lastUsageCheck = 0
+        blockedInForeground = false
+    }
+
+    // ------------------------------------------------------------------ overlay
+
+    private fun showOverlay() {
+        if (overlayView != null) return
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val tv = TextView(this).apply {
+            text = "THIS NUMBER AND IP ARE BANNED\nWhatsApp cannot be used on this device."
+            setTextColor(Color.parseColor("#FF5A5F"))
+            setBackgroundColor(Color.parseColor("#F207090C"))
+            textSize = 20f
+            gravity = Gravity.CENTER
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        try {
+            wm.addView(tv, lp)
+            overlayView = tv
+            overlayManager = wm
+        } catch (t: Throwable) {
+            // Overlay permission missing — the activity path still handles it.
+            Log.w(TAG, "overlay failed", t)
+        }
+    }
+
+    private fun removeOverlay() {
+        val v = overlayView ?: return
+        try {
+            overlayManager?.removeView(v)
+        } catch (_: Throwable) {
+        }
+        overlayView = null
+        overlayManager = null
+    }
+
+    // ------------------------------------------------------------------ notification
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Guard status", NotificationManager.IMPORTANCE_LOW)
+        )
+        val pi = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("uniShield is active")
+            .setContentText("WhatsApp / WhatsApp Business are blocked on this device")
+            .setOngoing(true)
+            .setContentIntent(pi)
+            .build()
+    }
+}

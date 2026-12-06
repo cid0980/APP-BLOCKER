@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>uniShield — download</title>
+<style>
+  :root { --bg:#07090C; --card:#131A22; --text:#E7ECF2; --dim:#8A97A5; --accent:#2EE6A8; --danger:#FF5A5F; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }
+  .wrap { max-width: 520px; width: 100%; }
+  .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .logo svg { flex: none; }
+  h1 { font-size: 28px; letter-spacing: -0.5px; }
+  .sub { color: var(--dim); font-size: 14px; margin-top: 4px; }
+  .btn { display: block; text-align: center; background: var(--accent); color: #07090C; text-decoration: none;
+         font-weight: 700; font-size: 17px; padding: 18px; border-radius: 16px; margin: 24px 0 12px;
+         transition: opacity .15s; }
+  .btn:hover { opacity: .9; }
+  .meta { text-align: center; color: var(--dim); font-size: 12px; margin-bottom: 28px; }
+  .card { background: var(--card); border-radius: 16px; padding: 20px; font-size: 14px; line-height: 1.6; color: var(--dim); }
+  .card h2 { color: var(--text); font-size: 14px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: .12em; }
+  .card ol { padding-left: 18px; }
+  .card li { margin: 8px 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #0A0D11;
+         color: #FFD166; padding: 3px 7px; border-radius: 6px; word-break: break-all; }
+  .warn { border-left: 3px solid var(--danger); padding-left: 12px; margin-top: 18px; color: #C9D2DC; font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; color: var(--accent); border: 1px solid #1E3A32; background: #0D211B;
+           border-radius: 99px; padding: 3px 10px; margin-left: 8px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">
+    <svg width="44" height="44" viewBox="0 0 108 108">
+      <path fill="#2EE6A8" d="M54,20 L84,31 L84,52 C84,71 71,85 54,93 C37,85 24,71 24,52 L24,31 Z"/>
+      <path stroke="#07090C" stroke-width="6" stroke-linecap="round" d="M40,68 L68,40"/>
+    </svg>
+    <div>
+      <h1>uniShield</h1>
+      <div class="sub">WhatsApp &amp; WhatsApp Business blocker · Android</div>
+    </div>
+  </div>
+
+  <a class="btn" href="https://github.com/cid0980/APP-BLOCKER/releases/latest/download/uniShield.apk">
+    Download uniShield.apk
+  </a>
+  <div class="meta">
+    Built automatically from the latest commit <span class="badge" id="sha">main</span>
+  </div>
+
+  <div class="card">
+    <h2>Install in 3 steps</h2>
+    <ol>
+      <li>Open the download on the <b>phone</b> and allow "Install unknown apps" for the browser.</li>
+      <li>Install the APK, open uniShield, grant <b>Usage access</b> and <b>Display over other apps</b> when prompted in the status list.</li>
+      <li>On a computer with ADB, connect the phone by USB and run:<br>
+        <code>adb shell dpm set-device-owner me.unishield.lock/.AdminReceiver</code>
+      </li>
+    </ol>
+    <div class="warn">
+      Device-owner setup requires a phone with <b>no Google accounts added</b>.
+      Remove accounts (Settings → Accounts) or factory reset and skip account setup, run the command,
+      then add your account back.
+    </div>
+  </div>
+</div>
+<script>
+  const el = document.getElementById('sha');
+  fetch('https://api.github.com/repos/cid0980/APP-BLOCKER/commits/main')
+    .then(r => r.json())
+    .then(c => { if (c && c.sha) el.textContent = c.sha.slice(0, 7); })
+    .catch(() => {});
+</script>
+</body>
+</html>

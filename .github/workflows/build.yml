@@ -45,27 +45,14 @@ jobs:
 
       - name: Build fake WhatsApp test stubs
         run: |
-          set -e
-          BT="$ANDROID_HOME/build-tools/35.0.0"
-          AJ="$ANDROID_HOME/platforms/android-35/android.jar"
-          mkdir -p .test/out
-          for stub in fake-whatsapp fake-whatsapp-business; do
-            mkdir -p ".test/$stub/obj" ".test/out/${stub}-dex"
-            javac -source 8 -target 8 -classpath "$AJ" -d ".test/$stub/obj" \
-              $(find ".test/$stub/src" -name '*.java')
-            "$BT/d8" --lib "$AJ" --output ".test/$stub" \
-              $(find ".test/$stub/obj" -name '*.class')
-            "$BT/aapt2" link -o ".test/out/$stub.apk" -I "$AJ" \
-              --manifest ".test/$stub/AndroidManifest.xml" --min-sdk-version 26
-            cp ".test/$stub/classes.dex" ".test/out/${stub}-dex/classes.dex"
-            (cd ".test/out/${stub}-dex" && zip -q "../$stub.apk" classes.dex)
-          done
-          ls -la .test/out/
+          ./gradlew --no-daemon :test-fake-whatsapp:assembleRelease :test-fake-whatsapp-business:assembleRelease
+          ls -la .test/fake-whatsapp/build/outputs/apk/release/ \
+                 .test/fake-whatsapp-business/build/outputs/apk/release/
 
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: 33
           target: default
           arch: x86_64
           profile: pixel_5

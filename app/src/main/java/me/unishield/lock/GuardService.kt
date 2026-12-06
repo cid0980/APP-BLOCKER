@@ -101,12 +101,17 @@ class GuardService : Service() {
         // Self-heal: every ~10 s re-apply the block. Catches missed broadcasts
         // (app updated while phone idle), service restarts and factory-app wiggle.
         if (tickCount % 25 == 0L && Blocker.isDeviceOwner(this)) {
-            if (Blocker.blockedState(this) != true) Blocker.applyMode(this)
+            if (Blocker.installedBlocked(this).any { !Blocker.isBlocked(this, it) }) {
+                Blocker.applyMode(this)
+            }
         }
 
         // If device-owner mode already has the apps suspended, nothing can open
         // them — no need to run the usage-events tripwire (and no stale events).
-        if (Blocker.isDeviceOwner(this) && Blocker.blockedState(this) == true) {
+        if (Blocker.isDeviceOwner(this) &&
+            Blocker.installedBlocked(this).isNotEmpty() &&
+            Blocker.installedBlocked(this).all { Blocker.isBlocked(this, it) }
+        ) {
             removeOverlay()
             return
         }

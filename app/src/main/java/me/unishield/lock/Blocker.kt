@@ -79,6 +79,16 @@ object Blocker {
         }
     }
 
+    fun isBlocked(ctx: Context, pkg: String): Boolean = try {
+        val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val a = admin(ctx)
+        val s = try { dpm.isPackageSuspended(a, pkg) } catch (_: Throwable) { false }
+        val h = try { dpm.isApplicationHidden(a, pkg) } catch (_: Throwable) { false }
+        s || h
+    } catch (_: Throwable) {
+        false
+    }
+
     fun isInstalled(ctx: Context, pkg: String): Boolean = try {
         ctx.packageManager.getPackageInfo(pkg, 0)
         true

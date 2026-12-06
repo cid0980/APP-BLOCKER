@@ -19,6 +19,9 @@ class InstallReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         if (!Blocker.isDeviceOwner(app)) return
 
+        // Only act when the app is actually present (PACKAGE_FULLY_REMOVED = gone).
+        if (!Blocker.isInstalled(app, pkg)) return
+
         Blocker.applyMode(app)
         Log.i("uniShield", "blocked $pkg after install/replace")
 

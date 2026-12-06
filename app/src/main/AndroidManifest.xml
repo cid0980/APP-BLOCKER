@@ -61,11 +61,21 @@
 
         <receiver
             android:name=".InstallReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.PACKAGE_ADDED" />
                 <action android:name="android.intent.action.PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
                 <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".GuardControlReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="me.unishield.lock.START_GUARD" />
+                <action android:name="me.unishield.lock.STOP_GUARD" />
             </intent-filter>
         </receiver>
 

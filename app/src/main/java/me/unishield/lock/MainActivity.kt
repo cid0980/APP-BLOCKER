@@ -51,7 +51,25 @@ class MainActivity : Activity() {
 
         setContentView(buildUi())
         askNotificationPermission()
+        startGuardIfNeeded()
         refresh()
+        if (intent?.getBooleanExtra("preview_ban", false) == true) previewBan()
+    }
+
+    /** Opening the app arms protection — it exists to be on. */
+    private fun startGuardIfNeeded() {
+        if (GuardService.running) return
+        try {
+            startForegroundService(Intent(this, GuardService::class.java))
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun previewBan() {
+        startActivity(
+            Intent(this, BanPageActivity::class.java)
+                .putExtra(GuardService.EXTRA_REASON, "preview")
+        )
     }
 
     override fun onResume() {
@@ -93,6 +111,7 @@ class MainActivity : Activity() {
         root.addView(sectionLabel("ACTIONS"))
         serviceButton = actionButton("Start guard", accent, "#07090C") { toggleService() }
         root.addView(serviceButton)
+        root.addView(actionButton("Preview ban page", cardColor, textColor) { previewBan() })
         root.addView(actionButton("Suspend now ✕ test", cardColor, textColor) { suspendNow() })
         root.addView(actionButton("Temporarily suspend protection", cardColor, textColor) { unsuspendNow() })
         root.addView(actionButton("Open app permissions helper", cardColor, textColor) {

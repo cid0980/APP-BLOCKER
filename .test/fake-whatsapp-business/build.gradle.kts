@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId = "com.whatsapp.w4b"
         minSdk = 26
-        targetSdk = 30
+        targetSdk = 33
         versionCode = 1
         versionName = "stub"
     }

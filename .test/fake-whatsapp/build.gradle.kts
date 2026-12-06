@@ -11,7 +11,7 @@ android {
         // Same package name as the real WhatsApp so uniShield's watch-list matches.
         // This is a harmless local stub used ONLY by the automated device test.
         minSdk = 26
-        targetSdk = 30
+        targetSdk = 33
         versionCode = 1
         versionName = "stub"
     }

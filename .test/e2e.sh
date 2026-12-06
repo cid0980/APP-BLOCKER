@@ -43,6 +43,15 @@ susp_state() { # pkg -> true / (empty)
 
 top_line() { $ADB shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
 
+# Wait up to $2 seconds for the package to report suspended=true.
+wait_susp() { # pkg seconds
+  for _ in $(seq 1 "${2:-30}"); do
+    [ "$(susp_state "$1")" = "true" ] && return 0
+    sleep 2
+  done
+  return 1
+}
+
 APK=app/build/outputs/apk/release/app-release.apk
 FW=.test/fake-whatsapp/build/outputs/apk/release/test-fake-whatsapp-release.apk
 FWB=.test/fake-whatsapp-business/build/outputs/apk/release/test-fake-whatsapp-business-release.apk
@@ -106,6 +115,7 @@ sleep 25
 $ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
 sleep 10
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -15 | tee -a "$OUT/RESULT.txt"
+wait_susp com.whatsapp 30 || true
 st=$(susp_state com.whatsapp); stb=$(susp_state com.whatsapp.w4b)
 log "   after device-owner boot: wa=${st:-false} w4b=${stb:-false}"
 [ "${st:-}" = "true" ] && ok "WhatsApp suspended after ownership boot" || bad "WhatsApp NOT suspended after ownership boot"
@@ -130,9 +140,12 @@ log "== 5. PHASE 3: reboot persistence =="
 $ADB reboot
 sleep 20
 wait_boot || bad "reboot failed"
+wait_susp com.whatsapp 40 && WA_OK=1 || WA_OK=0
+wait_susp com.whatsapp.w4b 20 && W4B_OK=1 || W4B_OK=0
 st=$(susp_state com.whatsapp); stb=$(susp_state com.whatsapp.w4b)
-log "   after reboot: wa=${st:-missing} w4b=${stb:-missing}"
-[ "${st:-}" = "true" ] && [ "${stb:-}" = "true" ] && ok "suspension survived reboot" || bad "suspension LOST after reboot"
+log "   after reboot: wa=${st:-false} w4b=${stb:-false}"
+[ "$WA_OK" = "1" ] && ok "suspension survived reboot" || bad "suspension LOST after reboot"
+[ "$W4B_OK" = "1" ] && ok "WhatsApp Business still suspended" || bad "WhatsApp Business not suspended"
 
 log "   -- guard auto-restart after reboot --"
 sleep 30

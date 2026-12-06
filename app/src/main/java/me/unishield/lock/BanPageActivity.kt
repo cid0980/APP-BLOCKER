@@ -40,13 +40,21 @@ class BanPageActivity : Activity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
+        setContentView(buildPage())
+
+        // Insets controller only exists once the content view is attached —
+        // touching it earlier throws on some API levels.
         if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            try {
+                window.insetsController?.let {
+                    it.hide(WindowInsets.Type.statusBars())
+                    it.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("uniShield", "insets unavailable", t)
             }
         }
-        setContentView(buildPage())
     }
 
     @Deprecated("Deprecated in Java")

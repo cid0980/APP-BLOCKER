@@ -42,6 +42,23 @@ object Blocker {
 
     fun applyMode(ctx: Context) {
         if (mode(ctx) == MODE_HIDE) hide(ctx, BLOCKED) else suspend(ctx, BLOCKED)
+        blockUnknownSources(ctx)
+    }
+
+    /**
+     * Belt & braces on top of suppression: as device owner we can forbid
+     * installing apps from unknown sources entirely. This stops a *fresh*
+     * WhatsApp download from installing at all on Android 8+ with Play
+     * Protect eligible. Restriction is user-scoped and reversible.
+     */
+    fun blockUnknownSources(ctx: Context) {
+        try {
+            val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
+            dpm.addUserRestriction(admin(ctx), "no_install_unknown_sources")
+        } catch (t: Throwable) {
+            Log.w("uniShield", "unknown-source restriction failed", t)
+        }
     }
 
     fun suspend(ctx: Context, pkgs: Array<String>) {

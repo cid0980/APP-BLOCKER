@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -19,13 +20,19 @@ import kotlin.random.Random
 
 /**
  * Full-screen "your number and IP are banned" page.
- * It is a prank-style screen for your own device — it does not contact any server.
+ * It is a prank-style screen for your own device — it never contacts a server.
+ *
+ * The activity starts with a transparent window (see BanTheme) so Android 12+
+ * treats the launch as user-visible-intent (allowed from the guard service),
+ * then switches to an opaque black window in onStart.
  */
 class BanPageActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Once visible, make the window fully opaque.
+        window.setBackgroundDrawableResource(android.R.color.black)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.statusBarColor = Color.parseColor("#07090C")
         window.navigationBarColor = Color.parseColor("#07090C")
@@ -36,11 +43,9 @@ class BanPageActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.let {
                 it.hide(WindowInsets.Type.statusBars())
-                it.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         }
-
         setContentView(buildPage())
     }
 
@@ -86,7 +91,10 @@ class BanPageActivity : Activity() {
             text = "OK"
             isAllCaps = false
             setTextColor(Color.parseColor("#07090C"))
-            background = roundedBg("#2EE6A8", 14)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2EE6A8"))
+                cornerRadius = dp(14).toFloat()
+            }
             setOnClickListener { goHome() }
             val lp = LinearLayout.LayoutParams(dp(160), dp(52))
             lp.topMargin = dp(28)
@@ -98,10 +106,11 @@ class BanPageActivity : Activity() {
 
     private fun goHome() {
         try {
-            val home = Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(home)
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         } catch (_: Throwable) {
         }
         finish()
@@ -115,12 +124,5 @@ class BanPageActivity : Activity() {
             typeface = family
         }
 
-    private fun roundedBg(color: String, radiusDp: Int) =
-        android.graphics.drawable.GradientDrawable().apply {
-            setColor(Color.parseColor(color))
-            cornerRadius = dp(radiusDp).toFloat()
-        }
-
-    private fun dp(v: Int): Int =
-        (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

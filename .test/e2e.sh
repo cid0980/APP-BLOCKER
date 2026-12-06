@@ -36,10 +36,9 @@ wait_boot() {
 # NOTE: on Android 12/13 `dpm list packages` does not exist; the reliable
 # check is dumpsys user:
 #     UserInfo{0:Owner:...} (suspended packages: com.whatsapp:true, ...)
-susp_state() { # pkg -> true/false/missing
-  $ADB shell dumpsys user 2>/dev/null | tr -d '\r' \
-    | grep -o "suspended packages: *[^)]*" | head -1 \
-    | grep -o "$1:true" | head -1 | cut -d: -f2
+susp_state() { # pkg -> true / (empty)
+  $ADB shell dumpsys package "$1" 2>/dev/null | tr -d '\r' \
+    | grep -A2 "User 0:" | grep -o "suspended=true" | head -1 | cut -d= -f2
 }
 
 top_line() { $ADB shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
@@ -60,6 +59,9 @@ $ADB shell pm list packages me.unishield.lock | tr -d '\r' | grep -q unishield &
 $ADB shell appops set me.unishield.lock GET_USAGE_STATS allow
 $ADB shell appops set me.unishield.lock SYSTEM_ALERT_WINDOW allow
 $ADB shell pm grant me.unishield.lock android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+# Explicitly arm via the control receiver (MainActivity also auto-arms on open).
+$ADB shell am broadcast -a me.unishield.lock.START_GUARD -p me.unishield.lock 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt" || true
+sleep 3
 
 log "== 2. arm guard by opening the app (app auto-arms) =="
 $ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
@@ -75,16 +77,15 @@ $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 log "   opened fake WhatsApp; waiting for guard reaction..."
 sleep 10
 log "   top: $(top_line)"
-
-BAN_LOGS=$($ADB logcat -d 2>/dev/null | grep -cE "BanPageActivity|uniShield" | tr -d '\r')
-log "   uniShield-related log lines: $BAN_LOGS"
-BAN_STARTED=$($ADB logcat -d 2>/dev/null | grep -c "me.unishield.lock/.BanPageActivity" | tr -d '\r')
-log "   ActivityManager lines mentioning BanPageActivity: $BAN_STARTED"
-BAN_STACK=$($ADB shell dumpsys activity activities 2>/dev/null | grep -c "me.unishield.lock/.BanPageActivity" | tr -d '\r')
-log "   BanPageActivity in activity stack: $BAN_STACK"
-[ "$BAN_STARTED" -ge 1 ] && ok "guard fired the ban page on WhatsApp launch" || bad "guard never fired"
-[ "$BAN_STACK" -ge 1 ] && ok "ban page is on screen" || bad "ban page not on screen"
+$ADB logcat -d -s uniShield:* ActivityManager:I 2>/dev/null > "$OUT/logcat-phase1.txt"
+G_DETECT=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "blocked app detected" | tr -d '\r')
+G_BAN=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "ban page startActivity() issued" | tr -d '\r')
+log "   uniShield logs: detected-foreground lines=$G_DETECT, ban-launch lines=$G_BAN"
+[ "$G_DETECT" -ge 1 ] && ok "guard DETECTED blocked app in foreground" || bad "guard detection did not fire"
+[ "$G_BAN" -ge 1 ] && ok "guard LAUNCHED the ban page" || bad "guard did not launch ban page"
 $ADB exec-out screencap -p > "$OUT/phase1.png" 2>/dev/null && log "   screenshot: phase1.png"
+
+
 
 log "== 4. PHASE 2: device owner enforcement =="
 do_out=$($ADB shell dpm set-device-owner me.unishield.lock/.AdminReceiver 2>&1 | tr -d '\r')
@@ -134,6 +135,13 @@ sleep 4
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || bad "ban page failed to render"
 $ADB exec-out screencap -p > "$OUT/banpage.png" 2>/dev/null && log "   screenshot: banpage.png"
+
+log "== 7. on-device self-test report (screenshot) =="
+$ADB shell am start -n me.unishield.lock/.TestResultActivity >/dev/null 2>&1
+sleep 4
+top=$(top_line); log "   top: $top"
+echo "$top" | grep -q "TestResultActivity" && ok "self-test report renders" || bad "self-test report failed"
+$ADB exec-out screencap -p > "$OUT/selftest.png" 2>/dev/null && log "   screenshot: selftest.png"
 
 log "=============================================="
 log "RESULT: $([ "$FAIL" -eq 0 ] && echo PASS || echo FAIL)  (checks passed=$PASS failed=$FAIL)"

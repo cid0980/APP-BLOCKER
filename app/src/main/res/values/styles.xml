@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Transparent trampoline theme: the activity window is invisible while
+         it starts. On Android 12+ this exempts it from background-activity-
+         launch restrictions (SYSTEM_ALERT_WINDOW + transparent activity). -->
+    <style name="BanTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

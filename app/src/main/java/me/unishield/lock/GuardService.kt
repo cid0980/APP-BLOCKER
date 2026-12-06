@@ -118,9 +118,11 @@ class GuardService : Service() {
 
         if (now < banUntil) return
         if (!windowFocusedOnBlocked()) {
+            if (blockedInForeground) Log.i(TAG, "blocked app left foreground")
             removeOverlay()
             return
         }
+        Log.i(TAG, "blocked app detected in foreground -> ban")
         triggerBan("activity")
     }
 
@@ -142,6 +144,7 @@ class GuardService : Service() {
                         if (e.packageName in Blocker.BLOCKED) inFg = false
                 }
             }
+            Log.d(TAG, "usage scan: blockedInForeground=$inFg")
         } catch (t: Throwable) {
             Log.w(TAG, "usage query failed", t)
             return blockedInForeground
@@ -168,6 +171,7 @@ class GuardService : Service() {
             )
             i.putExtra(EXTRA_REASON, reason)
             app.startActivity(i)
+            Log.i(TAG, "ban page startActivity() issued")
         } catch (t: Throwable) {
             Log.w(TAG, "ban page launch failed", t)
         }

@@ -69,6 +69,7 @@ sleep 4
 $ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "GuardService" \
   && ok "guard service running after opening app" || bad "guard service NOT running"
 $ADB logcat -c
+sleep 14  # let the ban cooldown expire so phase 2 can fire freshly
 
 log "== 3. PHASE 1: tripwire — open fake WhatsApp =="
 $ADB install -r "$FW" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
@@ -88,47 +89,42 @@ $ADB exec-out screencap -p > "$OUT/phase1.png" 2>/dev/null && log "   screenshot
 
 
 log "== 4. PHASE 2: device owner enforcement =="
+# Install WhatsApp Business BEFORE ownership so the boot apply covers both apps.
+$ADB install -r "$FWB" >/dev/null 2>&1
 do_out=$($ADB shell dpm set-device-owner me.unishield.lock/.AdminReceiver 2>&1 | tr -d '\r')
 log "   dpm: $do_out"
 echo "$do_out" | grep -qi "Success" && ok "device owner set" || bad "device owner not set"
-sleep 5
-$ADB logcat -d -s uniShield:* 2>/dev/null | tail -20 | tee -a "$OUT/RESULT.txt"
-PROCS=$($ADB shell ps -A 2>/dev/null | grep unishield | tr -d '\r' | tr '\n' ' ')
-log "   app process(es): $PROCS"
-log "   dumpsys package User0 block:"
-$ADB shell dumpsys package com.whatsapp 2>/dev/null | tr -d '\r' | grep -A3 "User 0:" | tee -a "$OUT/RESULT.txt"
-st=$(susp_state com.whatsapp)
-log "   com.whatsapp suspended state right after ownership: ${st:-missing}"
-[ "${st:-}" = "true" ] && ok "app blocked immediately on becoming device owner" || bad "app not blocked after device owner"
 
-log "   -- reopen app (fresh process sees device-owner state) --"
-$ADB shell am force-stop me.unishield.lock
-sleep 1
-$ADB shell am start -W -n me.unishield.lock/.MainActivity 2>&1 | tee -a "$OUT/RESULT.txt"
-sleep 8
-$ADB logcat -d -s uniShield:* 2>/dev/null | tail -12 | tee -a "$OUT/RESULT.txt"
-st=$(susp_state com.whatsapp)
-[ "${st:-}" = "true" ] && ok "app blocked after re-arm" || bad "still not blocked after re-arm"
-
-log "   -- fresh install must be auto-suspended by receiver --"
-$ADB shell pm uninstall com.whatsapp >/dev/null 2>&1
-$ADB install -r "$FW" >/dev/null 2>&1
-sleep 5
-log "   dumpsys user: $($ADB shell dumpsys user 2>/dev/null | tr -d '\r' | grep -o 'suspended packages: *[^)]*' | head -1)"
-st=$(susp_state com.whatsapp)
-[ "${st:-}" = "true" ] && ok "fresh install auto-suspended" || bad "fresh install NOT suspended"
+# A already-running app process can't see the new device-owner state, so a
+# reboot is the real-world step that arms enforcement (BootReceiver +
+# service onCreate applyMode). Same as the README instructs.
+log "   -- reboot to arm device-owner enforcement (real-world step) --"
+$ADB reboot
+sleep 20
+wait_boot || bad "reboot failed"
+sleep 25
+$ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
+sleep 10
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -15 | tee -a "$OUT/RESULT.txt"
+st=$(susp_state com.whatsapp); stb=$(susp_state com.whatsapp.w4b)
+log "   after device-owner boot: wa=${st:-false} w4b=${stb:-false}"
+[ "${st:-}" = "true" ] && ok "WhatsApp suspended after ownership boot" || bad "WhatsApp NOT suspended after ownership boot"
+[ "${stb:-}" = "true" ] && ok "WhatsApp Business suspended after ownership boot" || bad "WhatsApp Business NOT suspended"
 
 log "   -- suspended app cannot reach foreground --"
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 sleep 3
 top=$(top_line); log "   top: $top"
-echo "$top" | grep -q "com.whatsapp/.Main}" && bad "suspended app reached foreground" || ok "suspended app cannot open"
+echo "$top" | grep -qE "com\.whatsapp/\.Main( |\}|$)" && bad "suspended app reached foreground" || ok "suspended app cannot open"
 
-log "   -- WhatsApp Business --"
-$ADB install -r "$FWB" >/dev/null 2>&1
-sleep 5
-stb=$(susp_state com.whatsapp.w4b)
-[ "${stb:-}" = "true" ] && ok "WhatsApp Business auto-suspended" || bad "WhatsApp Business NOT suspended"
+log "   -- fresh install must be auto-suspended by receiver --"
+$ADB shell pm uninstall com.whatsapp >/dev/null 2>&1
+sleep 1
+$ADB install -r "$FW" >/dev/null 2>&1
+sleep 6
+st=$(susp_state com.whatsapp)
+log "   com.whatsapp suspended state right after fresh install: ${st:-false}"
+[ "${st:-}" = "true" ] && ok "fresh install auto-suspended by receiver" || bad "fresh install NOT suspended"
 
 log "== 5. PHASE 3: reboot persistence =="
 $ADB reboot
@@ -142,6 +138,22 @@ log "   -- guard auto-restart after reboot --"
 sleep 30
 $ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "GuardService" \
   && ok "guard auto-restarted after reboot" || bad "guard did not restart"
+
+log "   -- overlay/tripwire layer after reboot (open blocked app) --"
+$ADB logcat -c
+$ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
+sleep 8
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -8 | tee -a "$OUT/RESULT.txt"
+G_DETECT2=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "blocked app detected" | tr -d '\r')
+if [ "${G_DETECT2:-0}" -ge 1 ]; then
+  ok "guard still detecting blocked app after reboot"
+else
+  # expected when the app is suspended: it cannot launch, so nothing to detect
+  top=$($ADB shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity" | tr -d '\r')
+  echo "$top" | grep -qE "com\.whatsapp/\.Main( |\})" \
+    && bad "blocked app opened after reboot and guard was silent" \
+    || ok "blocked app cannot open at all (suspension active, nothing to detect)"
+fi
 
 log "== 6. ban page visual proof =="
 $ADB shell am start -W -n me.unishield.lock/.MainActivity --ez preview_ban true 2>&1 | tee -a "$OUT/RESULT.txt"

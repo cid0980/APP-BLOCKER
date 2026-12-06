@@ -64,21 +64,28 @@ object Blocker {
     fun suspend(ctx: Context, pkgs: Array<String>) {
         try {
             val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-            if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
+            val owner = dpm.isDeviceOwnerApp(ctx.packageName)
+            Log.i("uniShield", "suspend request owner=$owner pkgs=${pkgs.joinToString()}")
+            if (!owner) return
             val failed = dpm.setPackagesSuspended(admin(ctx), pkgs, true)
-            if (failed.isNotEmpty()) Log.w("uniShield", "could not suspend: ${failed.joinToString()}")
+            Log.i("uniShield", "suspend result: failed=${failed.joinToString()} for ${pkgs.joinToString()}")
         } catch (t: Throwable) {
-            Log.w("uniShield", "suspend failed", t)
+            Log.e("uniShield", "suspend threw: ${t.javaClass.simpleName}: ${t.message}", t)
         }
     }
 
     fun hide(ctx: Context, pkgs: Array<String>) {
         try {
             val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-            if (!dpm.isDeviceOwnerApp(ctx.packageName)) return
-            pkgs.forEach { dpm.setApplicationHidden(admin(ctx), it, true) }
+            val owner = dpm.isDeviceOwnerApp(ctx.packageName)
+            Log.i("uniShield", "hide request owner=$owner pkgs=${pkgs.joinToString()}")
+            if (!owner) return
+            pkgs.forEach {
+                val hidden = dpm.setApplicationHidden(admin(ctx), it, true)
+                Log.i("uniShield", "hide $it -> $hidden")
+            }
         } catch (t: Throwable) {
-            Log.w("uniShield", "hide failed", t)
+            Log.e("uniShield", "hide threw: ${t.javaClass.simpleName}: ${t.message}", t)
         }
     }
 

@@ -91,10 +91,20 @@ log "== 4. PHASE 2: device owner enforcement =="
 do_out=$($ADB shell dpm set-device-owner me.unishield.lock/.AdminReceiver 2>&1 | tr -d '\r')
 log "   dpm: $do_out"
 echo "$do_out" | grep -qi "Success" && ok "device owner set" || bad "device owner not set"
-sleep 3
+sleep 5
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -20 | tee -a "$OUT/RESULT.txt"
+log "   dumpsys package User0 block:"
+$ADB shell dumpsys package com.whatsapp 2>/dev/null | tr -d '\r' | grep -A3 "User 0:" | tee -a "$OUT/RESULT.txt"
 st=$(susp_state com.whatsapp)
 log "   com.whatsapp suspended state right after ownership: ${st:-missing}"
 [ "${st:-}" = "true" ] && ok "app blocked immediately on becoming device owner" || bad "app not blocked after device owner"
+
+log "   -- re-arm guard to force applyMode --"
+$ADB shell am broadcast -a me.unishield.lock.START_GUARD -p me.unishield.lock >/dev/null 2>&1 || true
+sleep 12
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -12 | tee -a "$OUT/RESULT.txt"
+st=$(susp_state com.whatsapp)
+[ "${st:-}" = "true" ] && ok "app blocked after re-arm" || bad "still not blocked after re-arm"
 
 log "   -- fresh install must be auto-suspended by receiver --"
 $ADB shell pm uninstall com.whatsapp >/dev/null 2>&1

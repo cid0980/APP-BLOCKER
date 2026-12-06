@@ -93,7 +93,8 @@ log "   dpm: $do_out"
 echo "$do_out" | grep -qi "Success" && ok "device owner set" || bad "device owner not set"
 sleep 5
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -20 | tee -a "$OUT/RESULT.txt"
-log "   app process(es): $(($ADB shell ps -A 2>/dev/null | grep unishield | awk '{print $2}' | tr '\n' ' '))"
+PROCS=$($ADB shell ps -A 2>/dev/null | grep unishield | tr -d '\r' | tr '\n' ' ')
+log "   app process(es): $PROCS"
 log "   dumpsys package User0 block:"
 $ADB shell dumpsys package com.whatsapp 2>/dev/null | tr -d '\r' | grep -A3 "User 0:" | tee -a "$OUT/RESULT.txt"
 st=$(susp_state com.whatsapp)

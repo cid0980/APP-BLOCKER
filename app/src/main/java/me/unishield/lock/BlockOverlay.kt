@@ -169,13 +169,9 @@ class BlockOverlay(private val context: Context) {
     // ------------------------------------------------------------------ UI
 
     private fun build(): View {
-        // Outer wrapper paints EVERY pixel (status bar and nav bar strips included)
-        // with WhatsApp's surfaces. Without this the launcher wallpaper shows through
-        // the transparent navigation bar, which instantly looks fake.
-        val frame = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
-        }
+        // WhatsApp's welcome/onboarding screen, which is what a real "this app cannot
+        // run here" notice looks like: NO app bar, plain background, one headline,
+        // small grey body copy, thin language row, and one short green pill button.
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colBg)
@@ -183,233 +179,166 @@ class BlockOverlay(private val context: Context) {
             isFocusable = true
         }
 
-        // --- status bar strip, painted WhatsApp app-bar colour (icons stay light)
+        // status-bar strip: plain page background, never the launcher's
         root.addView(View(context).apply {
-            setBackgroundColor(colTop)
+            setBackgroundColor(colBg)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, statusBarHeight()
             )
         })
 
-        // --- WhatsApp top app bar (dark #202C33, #25D366 logo dot)
-        root.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(colTop)
-                setPadding(dp(16), dp(12), dp(8), dp(12))
-                addView(android.widget.ImageView(context).apply {
-                    setImageDrawable(GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(colGreen)
-                    })
-                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                        rightMargin = dp(12)
-                    }
-                })
-                addView(textView("WhatsApp", 18f, colText, Typeface.DEFAULT_BOLD).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                    )
-                })
-
-                addView(icon(R.drawable.ic_camera))
-                addView(icon(R.drawable.ic_search))
-                addView(icon(R.drawable.ic_more))
-            }
-        )
-
-        val scroll = ScrollView(context, null, android.R.attr.scrollbarStyle).apply {
+        val scroll = ScrollView(context).apply {
             isFillViewport = true
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-            )
             isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
         }
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(20), dp(24), dp(20))
+            setPadding(dp(30), dp(56), dp(30), dp(24))
         }
 
+        // small ⋮ in the corner, exactly like the real screen
         body.addView(android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.warn_triangle)
-            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
-        })
-
-        body.addView(textView(
-            "WhatsApp is not available\non this phone",
-            23f, colText, Typeface.DEFAULT_BOLD
-        ).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.08f)
-            setPadding(0, dp(14), 0, dp(8))
-        })
-
-        body.addView(textView(
-            "WhatsApp has stopped working on this phone. Some apps can misuse " +
-                "permissions, so WhatsApp, WhatsApp Business and linked devices are unavailable.",
-            15f, colDim, Typeface.DEFAULT
-        ).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(dp(4).toFloat(), 1.4f)
-        })
-
-        // --- info card, WhatsApp list style
-        body.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    setColor(colCard)
-                    cornerRadius = dp(12).toFloat()
-                }
-                setPadding(dp(18), dp(0), dp(18), dp(0))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(20) }
-            }.also { card ->
-                card.addView(infoRow("Services", "WhatsApp · Business"))
-                card.addView(divider())
-                card.addView(infoRow("Status", "Blocked on this phone", colDanger))
-                card.addView(divider())
-                card.addView(infoRow("Date", todayLabel()))
+            setImageResource(R.drawable.ic_more)
+            alpha = 0.85f
+            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                gravity = Gravity.END
             }
-        )
-
-        // --- what the user would "have to do": the reinstall trap, WhatsApp style
-        body.addView(textView(
-            "To use WhatsApp again you must complete these steps",
-            14f, colText, Typeface.DEFAULT_BOLD
-        ).apply {
-            setPadding(0, dp(16), 0, dp(2))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
         })
 
-        body.addView(stepRow(1, "Turn off permissions used by other apps"))
-        body.addView(stepRow(2, "Remove apps installed outside the Play Store"))
-        body.addView(stepRow(3, "Restart the phone"))
-        body.addView(stepRow(4, "Reinstall WhatsApp from the app store"))
+        // --- illustration: WhatsApp-green rounded square with a lock + warning dot
+        body.addView(buildIllustration().apply {
+            layoutParams = LinearLayout.LayoutParams(dp(132), dp(132)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(34)
+            }
+        })
 
+        // --- headline: white, NOT bold, normal size (real screen is not a banner)
         body.addView(textView(
-            "Chats stay end-to-end encrypted. This restriction does not delete anything.",
+            "Welcome to WhatsApp",
+            22f, colText, Typeface.DEFAULT
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(34), 0, dp(14))
+        })
+
+        // --- small grey body copy, tight leading, ~55% of the visual weight
+        body.addView(textView(
+            "Read our Privacy Policy. This phone is restricted by device safety " +
+                "settings, so WhatsApp cannot run here. Tap \"Continue\" to check again.",
             13f, colDim, Typeface.DEFAULT
         ).apply {
-            setPadding(0, dp(12), 0, dp(0))
-            setLineSpacing(dp(3).toFloat(), 1.3f)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1.25f)
         })
 
-        scroll.addView(body)
+        // --- language style row (thin, small, centred) for authenticity
+        body.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(28), 0, dp(26))
+            addView(textView("\uD83C\uDF10", 13f, colText, Typeface.DEFAULT))
+            addView(textView("English", 14f, colText, Typeface.DEFAULT).apply {
+                setPadding(dp(8), 0, dp(6), 0)
+            })
+            addView(textView("\u02C5", 12f, colDim, Typeface.DEFAULT))
+        })
 
-        // FAB floats over the content, exactly like WhatsApp's new-chat button
-        val contentHolder = android.widget.FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-        }
-        contentHolder.addView(scroll)
-        root.addView(contentHolder)
-
-        // --- pinned footer: primary action always visible (like a real app)
-        val footer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colBg)
-            setPadding(dp(24), dp(4), dp(24), dp(14))
-        }
-        footer.addView(android.widget.Button(context).apply {
-            text = "Close WhatsApp"
+        // --- short, bright green pill button (WhatsApp's own proportions)
+        body.addView(android.widget.Button(context).apply {
+            text = "Continue"
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Color.parseColor("#111B21"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(Color.parseColor("#0B141A"))
             typeface = Typeface.DEFAULT_BOLD
+            stateListAnimator = null
             background = GradientDrawable().apply {
                 setColor(colBtn)
                 cornerRadius = dp(24).toFloat()
             }
             setOnClickListener { close() }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { leftMargin = dp(26); rightMargin = dp(26) }
+        })
+
+        scroll.addView(body)
+
+        // secondary detail, kept small and quiet underneath the primary action
+        val detail = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(30), 0, dp(30), dp(10))
+        }
+        detail.addView(textView(
+            "Blocked on this phone · today ${todayTime()}",
+            11f, colDim, Typeface.DEFAULT
+        ).apply { gravity = Gravity.CENTER })
+
+        countdownText = textView("", 11f, colDim, Typeface.DEFAULT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(8))
+        }
+        detail.addView(countdownText)
+
+        root.addView(scroll)
+        root.addView(View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0f
             )
         })
-        countdownText = textView("", 12f, colDim, Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        footer.addView(countdownText)
-        root.addView(footer)
-
-
-        // --- navigation-bar strip: painted WhatsApp background, NOT transparent
+        root.addView(detail)
         root.addView(View(context).apply {
             setBackgroundColor(colBg)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                if (navigationBarHeight() > 0) navigationBarHeight() else dp(28)
+                if (navigationBarHeight() > 0) navigationBarHeight() else dp(24)
             )
         })
-
-        frame.addView(root)
-        return frame
+        return root
     }
 
-    private fun stepRow(n: Int, text: String): View =
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(7), 0, 0)
-            addView(textView("$n.", 15f, colText, Typeface.DEFAULT_BOLD).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(24), LinearLayout.LayoutParams.WRAP_CONTENT)
-            })
-            addView(textView(text, 15f, colText, Typeface.DEFAULT).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                )
-                setLineSpacing(dp(2).toFloat(), 1.3f)
-            })
-        }
-
-    private fun icon(res: Int, size: Int = 22, marginEnd: Int = 0): android.widget.ImageView =
-        android.widget.ImageView(context).apply {
-            setImageResource(res)
-            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply {
-                rightMargin = dp(marginEnd)
-                leftMargin = dp(16)
+    /** Simple WhatsApp-flavoured mark: green rounded square, white lock, red dot. */
+    private fun buildIllustration(): View {
+        val square = android.widget.FrameLayout(context).apply {
+            background = GradientDrawable().apply {
+                setColor(colGreen)
+                cornerRadius = dp(30).toFloat()
             }
         }
-
-    private fun divider(): View = View(context).apply {
-        setBackgroundColor(colDivider)
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
-        ).apply { topMargin = dp(2); bottomMargin = dp(2) }
+        square.addView(android.widget.ImageView(context).apply {
+            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.WHITE)
+            })
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(56), dp(56)).apply {
+                gravity = Gravity.CENTER
+            }
+        })
+        square.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_lock)
+            setColorFilter(Color.parseColor("#0B141A"))
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(30), dp(30)).apply {
+                gravity = Gravity.CENTER
+            }
+        })
+        square.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.warn_triangle)
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(34), dp(34)).apply {
+                gravity = Gravity.TOP or Gravity.END
+                topMargin = dp(-6)
+                rightMargin = dp(-6)
+            }
+        })
+        return square
     }
 
-    private fun infoRow(value: String, right: String, rightColor: Int = colText): View =
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(11), 0, dp(11))
-            addView(textView(value, 14f, colDim, Typeface.DEFAULT).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(textView(right, 14f, rightColor, Typeface.DEFAULT_BOLD).apply {
-                gravity = Gravity.END
-                layoutParams = LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f
-                )
-            })
-        }
-
-    private fun todayLabel(): String =
-        java.text.SimpleDateFormat("d MMM yyyy · h:mm a", java.util.Locale.getDefault())
-            .format(java.util.Date())
+    private fun todayTime(): String =
+        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
 
     private fun textView(s: String, sp: Float, color: Int, family: Typeface): TextView =
         TextView(context).apply {

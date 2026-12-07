@@ -88,9 +88,20 @@ class BlockOverlay(private val context: Context) {
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             android.graphics.PixelFormat.OPAQUE
         ).apply {
+            // API 30+: do not fit content inside system-bar insets — we paint
+            // every strip ourselves, otherwise the wallpaper shows through
+            // the translucent navigation bar and the screen looks fake.
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    setFitInsetsTypes(0)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "setFitInsetsTypes unsupported", t)
+                }
+            }
             gravity = Gravity.TOP or Gravity.START
             if (Build.VERSION.SDK_INT >= 28) {
                 layoutInDisplayCutoutMode =
@@ -210,15 +221,17 @@ class BlockOverlay(private val context: Context) {
 
         val scroll = ScrollView(context, null, android.R.attr.scrollbarStyle).apply {
             isFillViewport = true
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             )
+            isVerticalScrollBarEnabled = false
         }
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(46), dp(28), dp(32))
+            setPadding(dp(28), dp(44), dp(28), dp(96))
         }
 
         body.addView(android.widget.ImageView(context).apply {
@@ -325,25 +338,15 @@ class BlockOverlay(private val context: Context) {
         })
 
         scroll.addView(body)
-        root.addView(scroll)
 
-        // --- navigation-bar strip: painted WhatsApp background, NOT transparent
-        root.addView(View(context).apply {
-            setBackgroundColor(colBg)
+        // FAB floats over the content, exactly like WhatsApp's new-chat button
+        val contentHolder = android.widget.FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                if (navigationBarHeight() > 0) navigationBarHeight() else dp(24)
-            )
-        })
-
-        // --- floating "new chat" button, identical to WhatsApp's
-        val fabHolder = android.widget.FrameLayout(context).apply {
-            setBackgroundColor(colBg)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(64)
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        fabHolder.addView(android.widget.ImageView(context).apply {
+        contentHolder.addView(scroll)
+        contentHolder.addView(android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_fab_chat)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -351,11 +354,21 @@ class BlockOverlay(private val context: Context) {
             }
             setPadding(dp(14), dp(14), dp(14), dp(14))
             layoutParams = android.widget.FrameLayout.LayoutParams(dp(56), dp(56)).apply {
-                gravity = Gravity.END or Gravity.TOP
+                gravity = Gravity.END or Gravity.BOTTOM
                 rightMargin = dp(16)
+                bottomMargin = dp(16)
             }
         })
-        root.addView(fabHolder)
+        root.addView(contentHolder)
+
+        // --- navigation-bar strip: painted WhatsApp background, NOT transparent
+        root.addView(View(context).apply {
+            setBackgroundColor(colBg)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                if (navigationBarHeight() > 0) navigationBarHeight() else dp(28)
+            )
+        })
 
         frame.addView(root)
         return frame

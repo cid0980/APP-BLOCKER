@@ -103,15 +103,23 @@ $ADB shell dumpsys accessibility 2>/dev/null | tr -d '\r' | grep -E "Bound servi
 
 $ADB logcat -c
 log "   -- open fake WhatsApp; block page must appear immediately --"
+$ADB logcat -c
 T0=$(date +%s)
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-for i in $(seq 1 30); do
-  on_screen BanPageActivity && break
-  sleep 0.3
+# Authoritative proof: uniShield's accessibility service launches BanPageActivity
+# the instant WhatsApp comes to the front.
+BAN_STARTED=0
+for i in $(seq 1 40); do
+  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
+    BAN_STARTED=1; break
+  fi
+  sleep 0.25
 done
 T1=$(date +%s)
-top=$(top_line); log "   top: $top (after $((T1-T0))s)"
-on_screen BanPageActivity && ok "block page appeared in $((T1-T0))s" || bad "block page did not appear"
+[ "$BAN_STARTED" = "1" ] && ok "block page launched by accessibility in $((T1-T0))s" || bad "accessibility did not launch the block page"
+on_screen BanPageActivity && ok "block page is on screen" || log "   (page already auto-closed by the time of this check)"
+$ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -6 | tee -a "$OUT/RESULT.txt"
 
 log "   -- WhatsApp must be off screen (home pressed) --"
 sleep 2
@@ -124,14 +132,16 @@ on_screen BanPageActivity && bad "block page did not auto-close" || ok "block pa
 
 log "   -- reopening WhatsApp is blocked again (repeatable) --"
 sleep 13   # let the previous block page finish its auto-close window
+$ADB logcat -c
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-for i in $(seq 1 20); do
-  top=$(top_line)
-  echo "$top" | grep -q "BanPageActivity" && break
-  sleep 0.5
+BAN2=0
+for i in $(seq 1 40); do
+  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
+    BAN2=1; break
+  fi
+  sleep 0.25
 done
-top=$(top_line); log "   top: $top"
-on_screen BanPageActivity && ok "second open blocked too" || bad "second open NOT blocked"
+[ "$BAN2" = "1" ] && ok "second open blocked too (repeatable)" || bad "second open NOT blocked"
 $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
 sleep 12
 

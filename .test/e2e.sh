@@ -73,20 +73,17 @@ log "=============================================="
 wait_boot || { bad "emulator never booted"; log "RESULT: FAIL"; exit 1; }
 log "SDK: $($ADB shell getprop ro.build.version.sdk | tr -d '\r')"
 
-log "== 1. install + permissions (NO device owner yet) =="
+log "== 1. install uniShield + fake WhatsApp =="
 $ADB install -r "$APK" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
 $ADB shell pm list packages me.unishield.lock | tr -d '\r' | grep -q unishield && ok "uniShield installed" || bad "uniShield install failed"
-$ADB shell appops set me.unishield.lock GET_USAGE_STATS allow
-$ADB shell appops set me.unishield.lock SYSTEM_ALERT_WINDOW allow
+$ADB install -r "$FW" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
+$ADB shell pm list packages com.whatsapp | grep -qx "package:com.whatsapp" && ok "fake WhatsApp installed" || bad "fake WhatsApp install failed"
+$ADB install -r "$FWB" >/dev/null 2>&1
 $ADB shell pm grant me.unishield.lock android.permission.POST_NOTIFICATIONS 2>/dev/null || true
-# Explicitly arm via the control receiver (MainActivity also auto-arms on open).
-$ADB shell am broadcast -a me.unishield.lock.START_GUARD -p me.unishield.lock 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt" || true
-sleep 3
+$ADB shell pm enable com.whatsapp >/dev/null 2>&1 || true
+$ADB shell pm enable com.whatsapp.w4b >/dev/null 2>&1 || true
 
-log "== 2. arm guard by opening the app (app auto-arms) =="
-$ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
-sleep 4
-log "== 3. accessibility blocker (no adb, no device owner) =="
+log "== 2. enable + verify accessibility blocker (the only on-device mechanism) =="
 A11Y="me.unishield.lock/me.unishield.lock.ShieldAccessibilityService"
 $ADB shell settings put secure accessibility_enabled 0
 sleep 1

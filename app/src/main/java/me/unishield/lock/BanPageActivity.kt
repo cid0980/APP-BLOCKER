@@ -133,7 +133,7 @@ class BanPageActivity : Activity() {
         val colCard = Color.parseColor("#111B21")    // WhatsApp cards
         val colDivider = Color.parseColor("#2A3942") // WhatsApp dividers
         val colText = Color.parseColor("#E9EDEF")    // WhatsApp primary text
-        val colDim = Color.parseColor("#8696A0")     // WhatsApp secondary text
+        val colDim = Color.parseColor("#A3B1BA")     // WhatsApp secondary text, lightened for legibility
         val colGreen = Color.parseColor("#00A884")   // WhatsApp brand green
         val colDanger = Color.parseColor("#F15C5C")  // warning red
 
@@ -188,7 +188,7 @@ class BanPageActivity : Activity() {
         body.addView(textView(
             "Access to WhatsApp on this device has been blocked. " +
                 "No messages can be sent or received on this phone.",
-            14f, colDim, Typeface.DEFAULT
+            15f, colDim, Typeface.DEFAULT
         ).apply {
             gravity = Gravity.CENTER
             setLineSpacing(dp(3).toFloat(), 1.4f)

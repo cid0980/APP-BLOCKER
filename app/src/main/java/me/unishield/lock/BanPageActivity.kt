@@ -12,7 +12,6 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
@@ -25,7 +24,8 @@ import android.widget.TextView
  * - Outermost window: nothing underneath is visible or tappable.
  * - Stays until WhatsApp is closed; auto-closes after AUTO_CLOSE_MS.
  * - "Close WhatsApp" closes the page and sends the device home, leaving WhatsApp.
- * - Deliberately NO fake "banned" claim: looks like a legitimate device policy screen.
+ * - Styled in WhatsApp's own dark palette (green bar, #0B141A body, #005C4B button)
+ *   with a red danger sign, so it reads as WhatsApp blocking this phone.
  */
 class BanPageActivity : Activity() {
 
@@ -43,8 +43,8 @@ class BanPageActivity : Activity() {
         window.setBackgroundDrawableResource(android.R.color.black)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setDimAmount(1f)
-        window.statusBarColor = Color.parseColor("#0F1419")
-        window.navigationBarColor = Color.parseColor("#0F1419")
+        window.statusBarColor = Color.parseColor("#1F2C33")
+        window.navigationBarColor = Color.parseColor("#0B141A")
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -52,16 +52,24 @@ class BanPageActivity : Activity() {
 
         setContentView(buildPage())
 
-        if (Build.VERSION.SDK_INT >= 30) {
-            try {
-                window.insetsController?.let {
-                    it.hide(WindowInsets.Type.statusBars())
-                    it.systemBarsBehavior =
-                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                }
-            } catch (t: Throwable) {
-                android.util.Log.w("uniShield", "insets unavailable", t)
+        // Status bar stays visible: a real in-app notice, not a full takeover.
+        // White icons on WhatsApp's dark top bar.
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.insetsController?.setSystemBarsAppearance(
+                    0,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                @Suppress("DEPRECATION")
+                val vis = window.decorView.systemUiVisibility
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
             }
+        } catch (t: Throwable) {
+            android.util.Log.w("uniShield", "status bar styling skipped", t)
         }
     }
 
@@ -119,85 +127,117 @@ class BanPageActivity : Activity() {
     }
 
     private fun buildPage(): View {
-        val colBg = Color.parseColor("#0F1419")
-        val colCard = Color.parseColor("#171E26")
-        val colText = Color.parseColor("#EAF0F6")
-        val colDim = Color.parseColor("#93A1B0")
-        val colAccent = Color.parseColor("#4C8DFF")
+        // WhatsApp's real palette (dark mode) so the notice reads as WhatsApp's own.
+        val colBg = Color.parseColor("#0B141A")      // WhatsApp chat background
+        val colTop = Color.parseColor("#1F2C33")     // WhatsApp top bar
+        val colCard = Color.parseColor("#111B21")    // WhatsApp cards
+        val colDivider = Color.parseColor("#2A3942") // WhatsApp dividers
+        val colText = Color.parseColor("#E9EDEF")    // WhatsApp primary text
+        val colDim = Color.parseColor("#8696A0")     // WhatsApp secondary text
+        val colGreen = Color.parseColor("#00A884")   // WhatsApp brand green
+        val colDanger = Color.parseColor("#F15C5C")  // warning red
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
             setBackgroundColor(colBg)
-            setPadding(dp(28), dp(28), dp(28), dp(28))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { }
         }
 
-        // Shield emblem
-        val shield = android.widget.ImageView(this).apply {
-            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(colAccent)
-                setSize(dp(72), dp(72))
-            })
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
-                gravity = Gravity.CENTER
-            }
+        // --- WhatsApp-style top bar
+        val appBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(colTop)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        root.addView(shield)
-        root.addView(textView("Blocked by device policy", 20f, colText, Typeface.DEFAULT_BOLD).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, dp(10))
+        appBar.addView(android.widget.ImageView(this).apply {
+            setImageDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colGreen)
+            })
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                rightMargin = dp(12)
+            }
+        })
+        appBar.addView(textView("WhatsApp", 17f, colText, Typeface.DEFAULT_BOLD))
+        root.addView(appBar)
+
+        // --- centred message block (mobile-shaped, like the screenshot you sent)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(52), dp(28), dp(24))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+
+        body.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.warn_triangle)
+            layoutParams = LinearLayout.LayoutParams(dp(104), dp(104))
         })
 
-        root.addView(textView(
-            "WhatsApp and WhatsApp Business are disabled on this device. " +
-                "This restriction was set by the device owner and cannot be lifted from inside the app.",
+        body.addView(textView(
+            "WhatsApp blocked this\nphone for safety",
+            24f, colText, Typeface.DEFAULT_BOLD
+        ).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1.15f)
+            setPadding(0, dp(26), 0, dp(14))
+        })
+
+        body.addView(textView(
+            "Access to WhatsApp on this device has been blocked. " +
+                "No messages can be sent or received on this phone.",
             14f, colDim, Typeface.DEFAULT
         ).apply {
             gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.35f)
+            setLineSpacing(dp(3).toFloat(), 1.4f)
         })
 
-        // Info card
+        // --- info card, WhatsApp list style
         val cardView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(colCard)
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(12).toFloat()
             }
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+            setPadding(dp(18), dp(8), dp(18), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(26) }
+            ).apply { topMargin = dp(30) }
         }
-        cardView.addView(infoRow("Policy", "App restriction"))
-        cardView.addView(infoRow("Blocked apps", "WhatsApp · WhatsApp Business"))
-        cardView.addView(infoRow("Status", "Enforced on this device"))
-        root.addView(cardView)
+        cardView.addView(infoRow("Service", "WhatsApp · WhatsApp Business"))
+        cardView.addView(divider(colDivider))
+        cardView.addView(infoRow("Date", todayLabel()))
+        cardView.addView(divider(colDivider))
+        cardView.addView(infoRow("Reason", "Safety restriction", colDanger))
+        body.addView(cardView)
 
-        val countdown = textView("", 12f, colDim, Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(22), 0, dp(10))
-        }
-        root.addView(countdown)
-
-        root.addView(Button(this).apply {
+        // --- green pill button like WhatsApp's primary action
+        body.addView(Button(this).apply {
             text = "Close WhatsApp"
             isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(colAccent)
-                cornerRadius = dp(12).toFloat()
+                setColor(Color.parseColor("#005C4B"))
+                cornerRadius = dp(24).toFloat()
             }
             setOnClickListener { closeWhatsAppAndPage() }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
-            )
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            ).apply { topMargin = dp(30) }
         })
+
+        // --- countdown, small and quiet
+        val countdown = textView("", 12f, colDim, Typeface.DEFAULT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+        }
+        body.addView(countdown)
+        root.addView(body)
 
         // countdown ticker
         val ticker = object : Runnable {
@@ -215,14 +255,29 @@ class BanPageActivity : Activity() {
         return root
     }
 
-    private fun infoRow(label: String, value: String): View =
+    private fun divider(color: Int): View = View(this).apply {
+        setBackgroundColor(color)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        )
+    }
+
+    private fun todayLabel(): String =
+        java.text.SimpleDateFormat("d MMM yyyy · h:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date())
+
+    private fun infoRow(
+        label: String,
+        value: String,
+        valueColor: Int = Color.parseColor("#E9EDEF")
+    ): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(7), 0, dp(7))
-            addView(textView(label, 12f, Color.parseColor("#93A1B0"), Typeface.DEFAULT).apply {
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+            setPadding(0, dp(15), 0, dp(15))
+            addView(textView(label, 13f, Color.parseColor("#8696A0"), Typeface.DEFAULT).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(textView(value, 13f, Color.parseColor("#EAF0F6"), Typeface.DEFAULT_BOLD).apply {
+            addView(textView(value, 13f, valueColor, Typeface.DEFAULT_BOLD).apply {
                 gravity = Gravity.END
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f)
             })

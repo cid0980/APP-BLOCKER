@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- rounded warning triangle -->
+    <path
+        android:fillColor="#F15C5C"
+        android:pathData="M52.9,18.6 L12.5,92.4 C9.4,98.2 13.6,105.4 20.2,105.4 L99.8,105.4 C106.4,105.4 110.6,98.2 107.5,92.4 L67.1,18.6 C63.7,12.3 56.3,12.3 52.9,18.6 Z" />
+
+    <!-- exclamation mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M55.4,44 L64.6,44 L63.2,80 L56.8,80 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,88 m-5.2,0 a5.2,5.2 0 1,1 10.4,0 a5.2,5.2 0 1,1 -10.4,0" />
+</vector>

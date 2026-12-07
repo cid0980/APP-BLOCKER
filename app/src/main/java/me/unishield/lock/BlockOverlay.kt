@@ -231,12 +231,12 @@ class BlockOverlay(private val context: Context) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(24), dp(24), dp(28))
+            setPadding(dp(24), dp(20), dp(24), dp(20))
         }
 
         body.addView(android.widget.ImageView(context).apply {
             setImageResource(R.drawable.warn_triangle)
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
         })
 
         body.addView(textView(
@@ -244,14 +244,14 @@ class BlockOverlay(private val context: Context) {
             23f, colText, Typeface.DEFAULT_BOLD
         ).apply {
             gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.1f)
-            setPadding(0, dp(18), 0, dp(12))
+            setLineSpacing(dp(2).toFloat(), 1.08f)
+            setPadding(0, dp(16), 0, dp(10))
         })
 
         body.addView(textView(
-            "To keep your chats safe, WhatsApp has stopped working on this phone. " +
-                "Some apps can misuse phone permissions, so WhatsApp, WhatsApp Business and " +
-                "linked devices are unavailable here.",
+            "WhatsApp has stopped working on this phone. Some apps can misuse " +
+                "permissions, so WhatsApp, WhatsApp Business and linked devices are " +
+                "unavailable here.",
             15f, colDim, Typeface.DEFAULT
         ).apply {
             gravity = Gravity.CENTER
@@ -285,7 +285,7 @@ class BlockOverlay(private val context: Context) {
             "To use WhatsApp again you must complete these steps",
             14f, colText, Typeface.DEFAULT_BOLD
         ).apply {
-            setPadding(0, dp(22), 0, dp(2))
+            setPadding(0, dp(18), 0, dp(2))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -301,8 +301,8 @@ class BlockOverlay(private val context: Context) {
             "Chats stay end-to-end encrypted. This restriction does not delete anything.",
             13f, colDim, Typeface.DEFAULT
         ).apply {
-            setPadding(0, dp(18), 0, dp(0))
-            setLineSpacing(dp(3).toFloat(), 1.35f)
+            setPadding(0, dp(14), 0, dp(0))
+            setLineSpacing(dp(3).toFloat(), 1.3f)
         })
 
         scroll.addView(body)
@@ -314,19 +314,6 @@ class BlockOverlay(private val context: Context) {
             )
         }
         contentHolder.addView(scroll)
-        contentHolder.addView(android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.ic_fab_chat)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(colGreen)
-            }
-            setPadding(dp(13), dp(13), dp(13), dp(13))
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(52), dp(52)).apply {
-                gravity = Gravity.END or Gravity.BOTTOM
-                rightMargin = dp(14)
-                bottomMargin = dp(12)
-            }
-        })
         root.addView(contentHolder)
 
         // --- pinned footer: primary action always visible (like a real app)
@@ -409,7 +396,7 @@ class BlockOverlay(private val context: Context) {
     private fun infoRow(value: String, right: String, rightColor: Int = colText): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(11), 0, dp(11))
             addView(textView(value, 14f, colDim, Typeface.DEFAULT).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })

@@ -1,12 +1,16 @@
 package me.unishield.lock
 
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -20,30 +24,40 @@ import kotlin.random.Random
 
 /**
  * Full-screen "your number and IP are banned" page.
- * It is a prank-style screen for your own device — it never contacts a server.
  *
- * The activity starts with a transparent window (see BanTheme) so Android 12+
- * treats the launch as user-visible-intent (allowed from the guard service),
- * then switches to an opaque black window in onStart.
+ * - Opaque, focusable, touchable: NOTHING on WhatsApp underneath is reachable.
+ * - Auto-closes after AUTO_CLOSE_MS together with the blocked app (which the
+ *   guard also force-stops) unless the user taps OK first.
+ * - Purely local prank screen for your own device — it never contacts a server.
  */
 class BanPageActivity : Activity() {
+
+    companion object {
+        /** Auto-dismiss the error screen (and the blocked app) after this long. */
+        const val AUTO_CLOSE_MS = 10_000L
+    }
+
+    private var finished = false
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val autoClose = Runnable { dismissAndCloseApp() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Once visible, make the window fully opaque.
+        // Make the window fully opaque so the tapped-through bug can't happen.
         window.setBackgroundDrawableResource(android.R.color.black)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.setDimAmount(1f)
         window.statusBarColor = Color.parseColor("#07090C")
         window.navigationBarColor = Color.parseColor("#07090C")
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
+
         setContentView(buildPage())
 
-        // Insets controller only exists once the content view is attached —
-        // touching it earlier throws on some API levels.
         if (Build.VERSION.SDK_INT >= 30) {
             try {
                 window.insetsController?.let {
@@ -57,9 +71,62 @@ class BanPageActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        handler.removeCallbacks(autoClose)
+        handler.postDelayed(autoClose, AUTO_CLOSE_MS)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        handler.removeCallbacks(autoClose)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(autoClose)
+        super.onDestroy()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        goHome()
+        // Back = dismiss the error and close the blocked app too.
+        dismissAndCloseApp()
+    }
+
+    /** Closes this page AND force-stops the blocked app so it can't stay behind. */
+    private fun dismissAndCloseApp() {
+        if (finished) return
+        finished = true
+
+        forceStopBlockedApps()
+
+        try {
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Throwable) {
+        }
+        finish()
+    }
+
+    /** Device-owner apps may force-stop other packages. Stops WhatsApp cold. */
+    private fun forceStopBlockedApps() {
+        try {
+            val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            if (!dpm.isDeviceOwnerApp(packageName)) return
+            val owner = ComponentName(this, AdminReceiver::class.java)
+            Blocker.BLOCKED.forEach { pkg ->
+                try {
+                    dpm.forceStopPackage(owner, pkg)
+                } catch (t: Throwable) {
+                    android.util.Log.w("uniShield", "forceStop $pkg failed: ${t.message}")
+                }
+            }
+        } catch (t: Throwable) {
+            android.util.Log.w("uniShield", "forceStop unavailable", t)
+        }
     }
 
     private fun buildPage(): View {
@@ -71,6 +138,10 @@ class BanPageActivity : Activity() {
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#07090C"))
             setPadding(dp(32), dp(32), dp(32), dp(32))
+            // Absorb every touch so nothing falls through to the app underneath.
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { /* swallow */ }
         }
 
         root.addView(text("ACCESS · REVOKED", 12f, "#FF5A5F", Typeface.DEFAULT_BOLD).apply {
@@ -95,6 +166,11 @@ class BanPageActivity : Activity() {
             gravity = Gravity.CENTER
         })
 
+        val countdown = text("", 12f, "#8A97A5", Typeface.DEFAULT).apply {
+            gravity = Gravity.CENTER
+        }
+        root.addView(countdown.apply { setPadding(0, dp(14), 0, 0) })
+
         root.addView(Button(this).apply {
             text = "OK"
             isAllCaps = false
@@ -103,25 +179,27 @@ class BanPageActivity : Activity() {
                 setColor(Color.parseColor("#2EE6A8"))
                 cornerRadius = dp(14).toFloat()
             }
-            setOnClickListener { goHome() }
+            setOnClickListener { dismissAndCloseApp() }
             val lp = LinearLayout.LayoutParams(dp(160), dp(52))
-            lp.topMargin = dp(28)
+            lp.topMargin = dp(18)
             layoutParams = lp
         })
 
-        return root
-    }
-
-    private fun goHome() {
-        try {
-            startActivity(
-                Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (_: Throwable) {
+        // Live countdown text ("closing in 10…")
+        val ticker = object : Runnable {
+            var left = AUTO_CLOSE_MS / 1000
+            override fun run() {
+                if (finished) return
+                countdown.text = if (left > 0) "Closing automatically in ${left}s" else ""
+                if (left > 0) {
+                    left--
+                    handler.postDelayed(this, 1000)
+                }
+            }
         }
-        finish()
+        handler.post(ticker)
+
+        return root
     }
 
     private fun text(s: String, sp: Float, color: String, family: Typeface): TextView =

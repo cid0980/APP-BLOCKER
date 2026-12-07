@@ -182,10 +182,29 @@ class GuardService : Service() {
             Log.w(TAG, "ban page launch failed", t)
         }
 
-        // 2) Device-owner block: suspend (force-stop + greyed icon) or hide, per mode.
+        // 2) Kill the app right away if we can, so it isn't sitting behind the page.
+        forceStopBlocked(app)
+
+        // 3) Device-owner block: suspend (force-stop + greyed icon) or hide, per mode.
         Blocker.applyMode(app)
         lastUsageCheck = 0
         blockedInForeground = false
+    }
+
+    /** Device-owner only: stop WhatsApp immediately. */
+    private fun forceStopBlocked(app: android.content.Context) {
+        try {
+            val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            if (!dpm.isDeviceOwnerApp(packageName)) return
+            val admin = android.content.ComponentName(this, AdminReceiver::class.java)
+            Blocker.BLOCKED.forEach { pkg ->
+                try {
+                    dpm.forceStopPackage(admin, pkg)
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     // ------------------------------------------------------------------ overlay
@@ -194,24 +213,29 @@ class GuardService : Service() {
         if (overlayView != null) return
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val tv = TextView(this).apply {
-            text = "THIS NUMBER AND IP ARE BANNED\nWhatsApp cannot be used on this device."
+            text = "THIS NUMBER AND IP ARE BANNED\nWhatsApp cannot be used on this device.\n\n(tap to dismiss)"
             setTextColor(Color.parseColor("#FF5A5F"))
-            setBackgroundColor(Color.parseColor("#F207090C"))
+            setBackgroundColor(Color.parseColor("#FF07090C"))
             textSize = 20f
             gravity = Gravity.CENTER
+            // Never trap the user: tapping the shield overlay removes it.
+            setOnClickListener { removeOverlay() }
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT
+            // NOTE: must be touchable+focusable, otherwise taps fall through to
+            // WhatsApp underneath (the exact bug reported on device).
+            0,
+            PixelFormat.OPAQUE
         )
         try {
             wm.addView(tv, lp)
             overlayView = tv
             overlayManager = wm
+            // Also auto-remove after the same 10 s window as the ban page.
+            handler.postDelayed({ removeOverlay() }, 10_000L)
         } catch (t: Throwable) {
             // Overlay permission missing — the activity path still handles it.
             Log.w(TAG, "overlay failed", t)
@@ -232,8 +256,14 @@ class GuardService : Service() {
 
     private fun buildNotification(): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        // IMPORTANCE_MIN: no sound, no vibration, hidden from lock screen, and the
+        // notification can be swiped away. (Android always requires SOME notification
+        // for a long-running background guard — this is the quietest possible.)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Guard status", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "Guard status", NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+            }
         )
         val pi = PendingIntent.getActivity(
             this, 0,
@@ -242,10 +272,12 @@ class GuardService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("uniShield is active")
-            .setContentText("WhatsApp / WhatsApp Business are blocked on this device")
-            .setOngoing(true)
+            .setContentTitle("uniShield")
+            .setContentText("Guard running")
             .setContentIntent(pi)
+            .setOngoing(false)      // user can dismiss
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .build()
     }
 }

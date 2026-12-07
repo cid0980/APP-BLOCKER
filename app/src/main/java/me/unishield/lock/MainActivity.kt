@@ -231,20 +231,71 @@ class MainActivity : Activity() {
 
     private fun openFor(label: String) {
         when {
-            label == "Usage access" -> startActivity(
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-            )
-            label == "Display over other apps" -> startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
-            label == "Notifications" && Build.VERSION.SDK_INT >= 33 ->
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            label == "Usage access" -> openUsageAccess()
+            label == "Display over other apps" -> openOverlay()
+            label == "Notifications" -> openNotifications()
             label == "Device owner" || label == "Admin active" -> showOwnerHelp()
             else -> {}
         }
+    }
+
+    /** Lands directly on uniShield's row in Usage access (falls back through OEMs). */
+    private fun openUsageAccess() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+            // MIUI / HyperOS hides usage access under Security Center
+            Intent().setClassName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.permissions.PermissionsEditorActivity"
+            ).putExtra("extra_pkgname", packageName),
+            Intent().setClassName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
+            ).putExtra("extra_pkgname", packageName)
+        )
+        openWithFallback(attempts, "Turn usage access ON for uniShield, then come back")
+    }
+
+    /** Lands directly on the "Display over other apps" page for uniShield. */
+    private fun openOverlay() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            // MIUI / HyperOS
+            Intent().setClassName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.permissions.PermissionsEditorActivity"
+            ).putExtra("extra_pkgname", packageName),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        openWithFallback(attempts, "Turn ON \"Display over other apps\" for uniShield, then come back")
+    }
+
+    private fun openNotifications() {
+        val i = if (Build.VERSION.SDK_INT >= 26)
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        else
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        openWithFallback(
+            listOf(i, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))),
+            "Allow notifications for uniShield"
+        )
+    }
+
+    /** Try each intent until one opens; show a hint Toast so the user knows what to do. */
+    private fun openWithFallback(attempts: List<Intent>, hint: String) {
+        for (intent in attempts) {
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                toast(hint)
+                return
+            } catch (_: Throwable) {
+                // try the next one
+            }
+        }
+        toast("Open Settings → Apps → uniShield and allow it there")
     }
 
     private fun showOwnerHelp() {

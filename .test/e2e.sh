@@ -123,9 +123,9 @@ top=$(top_line); log "   top while blocked: $top"
 echo "$top" | grep -q "com.whatsapp" && bad "WhatsApp is still the top activity (overlay did not cover it)" || ok "block screen is on top of WhatsApp"
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -8 | tee -a "$OUT/RESULT.txt"
 
-log "   -- overlay auto-closes in ~10s and leaves the app --"
-sleep 12
-$ADB logcat -d -s uniShield:* 2>/dev/null | grep -q "block overlay hidden" && ok "block overlay auto-closed after 10s" || bad "block overlay did not auto-close"
+log "   -- overlay auto-closes in ~20s and leaves the app --"
+sleep 22
+$ADB logcat -d -s uniShield:* 2>/dev/null | grep -q "block overlay hidden" && ok "block overlay auto-closed after 20s" || bad "block overlay did not auto-close"
 top=$(top_line); log "   top after 12s: $top"
 on_screen "com.whatsapp/.Main" && bad "landed back inside WhatsApp" || ok "WhatsApp was left (home)"
 
@@ -140,7 +140,7 @@ for i in $(seq 1 80); do
   sleep 0.25
 done
 [ "$BAN2" = "1" ] && ok "second open blocked too (repeatable)" || bad "second open NOT blocked"
-sleep 12
+sleep 22
 
 log "== 4. silent operation =="
 $ADB shell dumpsys notification --noredact 2>/dev/null > .test/out/notif.txt
@@ -161,11 +161,11 @@ top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || bad "ban page failed to render"
 $ADB exec-out screencap -p > "$OUT/banpage.png" 2>/dev/null && log "   screenshot: banpage.png"
 
-log "   -- ban page auto-close (10s) --"
-log "   waiting for the 10s auto-close to dismiss the page..."
-sleep 13
+log "   -- ban page auto-close (20s) --"
+log "   waiting for the 20s auto-close to dismiss the page..."
+sleep 23
 top=$(top_line); log "   top after auto-close: $top"
-echo "$top" | grep -q "BanPageActivity" && bad "ban page did not auto-close" || ok "ban page auto-closed after 10s"
+echo "$top" | grep -q "BanPageActivity" && bad "ban page did not auto-close" || ok "ban page auto-closed after 20s"
 
 log "== 6. on-device self-test report (screenshot) =="
 # The adb appops grants are not guaranteed to survive reboots; re-apply them here,

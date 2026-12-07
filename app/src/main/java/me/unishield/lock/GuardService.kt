@@ -52,6 +52,8 @@ class GuardService : Service() {
         // Only bridges the moment between "page closed" and WhatsApp actually going
         // to the background. An 11 s cooldown here would swallow a legitimate reopen.
         private const val BAN_COOLDOWN_MS = 2_000L
+        // keep in sync with BlockOverlay.AUTO_CLOSE_MS
+        private const val PAGE_LIFETIME_MS = 20_000L
 
         @Volatile
         var running = false
@@ -223,7 +225,7 @@ class GuardService : Service() {
     // ------------------------------------------------------------------ actions
 
     private fun showBan() {
-        banUntil = System.currentTimeMillis() + BAN_COOLDOWN_MS
+        banUntil = System.currentTimeMillis() + PAGE_LIFETIME_MS
         leaveBlockedApp(delay = 350)
         try {
             val o = overlay ?: BlockOverlay(this).also { overlay = it }

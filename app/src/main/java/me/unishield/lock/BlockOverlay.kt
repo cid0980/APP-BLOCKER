@@ -33,7 +33,7 @@ class BlockOverlay(private val context: Context) {
 
     companion object {
         private const val TAG = "uniShield"
-        const val AUTO_CLOSE_MS = 10_000L
+        const val AUTO_CLOSE_MS = 20_000L
     }
 
     // Real WhatsApp dark-theme tokens (WhatsApp Web / Android dark).
@@ -145,7 +145,7 @@ class BlockOverlay(private val context: Context) {
             override fun run() {
                 if (!isShowing) return
                 countdownText?.text =
-                    if (left > 0) "WhatsApp will close in $left s" else ""
+                    if (left > 0) "Closing automatically in $left s" else ""
                 if (left > 0) {
                     left--
                     handler.postDelayed(this, 1000)
@@ -239,43 +239,19 @@ class BlockOverlay(private val context: Context) {
         }
 
         bottom.addView(spannedText(
-            "Welcome to WhatsApp",
+            "You're not allowed to use WhatsApp",
             24f, colText, Typeface.DEFAULT_BOLD, 1.33f
         ).apply {
             setPadding(0, 0, 0, dp(12))
         })
 
         bottom.addView(spannedText(
-            "Read our Privacy Policy. Tap \"Continue\" to accept our Terms of Service.",
+            "Your number and device were blocked for safety purposes. " +
+                "Please contact WhatsApp support.",
             13f, colDim, Typeface.DEFAULT, 1.46f,
-            links = listOf("Privacy Policy" to colLink, "Terms of Service" to colLink)
+            links = listOf("WhatsApp support" to colLink)
         ).apply {
             setPadding(0, 0, 0, dp(24))
-        })
-
-        // language selector pill: green icon, green label, green chevron, 8dp gaps
-        bottom.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(android.widget.ImageView(context).apply {
-                setImageResource(R.drawable.ic_globe_green)
-                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                    rightMargin = dp(8)
-                }
-            })
-            addView(textView("English", 14f, colGreen, Typeface.DEFAULT_BOLD))
-            addView(android.widget.ImageView(context).apply {
-                setImageResource(R.drawable.ic_chevron_green)
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                    leftMargin = dp(8)
-                }
-            })
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(24) }
         })
 
         // primary CTA: full width, 42dp, stadium, brand green, dark label

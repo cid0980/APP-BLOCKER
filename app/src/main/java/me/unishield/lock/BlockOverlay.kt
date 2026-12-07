@@ -231,7 +231,7 @@ class BlockOverlay(private val context: Context) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(28), dp(24), dp(88))
+            setPadding(dp(24), dp(24), dp(24), dp(28))
         }
 
         body.addView(android.widget.ImageView(context).apply {
@@ -301,40 +301,8 @@ class BlockOverlay(private val context: Context) {
             "Chats stay end-to-end encrypted. This restriction does not delete anything.",
             13f, colDim, Typeface.DEFAULT
         ).apply {
-            setPadding(0, dp(22), 0, dp(0))
+            setPadding(0, dp(18), 0, dp(0))
             setLineSpacing(dp(3).toFloat(), 1.35f)
-        })
-
-        // --- green pill button + countdown
-        body.addView(android.widget.Button(context).apply {
-            text = "Close WhatsApp"
-            isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Color.parseColor("#111B21"))
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(colBtn)
-                cornerRadius = dp(24).toFloat()
-            }
-            setOnClickListener { close() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { topMargin = dp(22) }
-        })
-
-        countdownText = textView("", 12f, colDim, Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-        body.addView(countdownText)
-
-        body.addView(textView("Learn more", 13f, colLink, Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, 0)
         })
 
         scroll.addView(body)
@@ -360,6 +328,39 @@ class BlockOverlay(private val context: Context) {
             }
         })
         root.addView(contentHolder)
+
+        // --- pinned footer: primary action always visible (like a real app)
+        val footer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(colBg)
+            setPadding(dp(24), dp(4), dp(24), dp(14))
+        }
+        footer.addView(android.widget.Button(context).apply {
+            text = "Close WhatsApp"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(Color.parseColor("#111B21"))
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                setColor(colBtn)
+                cornerRadius = dp(24).toFloat()
+            }
+            setOnClickListener { close() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+            )
+        })
+        countdownText = textView("", 12f, colDim, Typeface.DEFAULT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        footer.addView(countdownText)
+        root.addView(footer)
+
 
         // --- navigation-bar strip: painted WhatsApp background, NOT transparent
         root.addView(View(context).apply {

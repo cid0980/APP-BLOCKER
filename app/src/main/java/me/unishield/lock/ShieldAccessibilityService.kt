@@ -49,6 +49,12 @@ class ShieldAccessibilityService : AccessibilityService() {
         running = true
         instance = this
         Log.i(TAG, "accessibility connected")
+        // Start the silent helper (no notification) so the block page can close apps.
+        try {
+            startService(Intent(this, GuardService::class.java))
+        } catch (t: Throwable) {
+            Log.w(TAG, "guard start failed", t)
+        }
     }
 
     override fun onDestroy() {

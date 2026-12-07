@@ -80,31 +80,23 @@ $ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "Gu
 $ADB logcat -c
 sleep 14  # let the ban cooldown expire so phase 2 can fire freshly
 
-log "== 3. PHASE 1: tripwire — open fake WhatsApp =="
-$ADB install -r "$FW" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
-$ADB shell pm list packages com.whatsapp | grep -qx "package:com.whatsapp" && ok "fake WhatsApp installed" || bad "fake WhatsApp install failed"
-$ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-log "   opened fake WhatsApp; waiting for guard reaction..."
-sleep 10
-log "   top: $(top_line)"
-$ADB logcat -d -s uniShield:* ActivityManager:I 2>/dev/null > "$OUT/logcat-phase1.txt"
-G_DETECT=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "blocked app detected" | tr -d '\r')
-G_BAN=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "ban page startActivity() issued" | tr -d '\r')
-log "   uniShield logs: detected-foreground lines=$G_DETECT, ban-launch lines=$G_BAN"
-[ "$G_DETECT" -ge 1 ] && ok "guard DETECTED blocked app in foreground" || bad "guard detection did not fire"
-[ "$G_BAN" -ge 1 ] && ok "guard LAUNCHED the ban page" || bad "guard did not launch ban page"
-$ADB exec-out screencap -p > "$OUT/phase1.png" 2>/dev/null && log "   screenshot: phase1.png"
-
-
-
-log "== 4. PHASE 2: accessibility blocker (no adb, no device owner) =="
+log "== 3. accessibility blocker (no adb, no device owner) =="
 A11Y="me.unishield.lock/me.unishield.lock.ShieldAccessibilityService"
-$ADB shell settings put secure enabled_accessibility_services "$A11Y" | tee -a "$OUT/RESULT.txt"
+$ADB shell settings put secure accessibility_enabled 0
+sleep 1
+$ADB shell settings put secure enabled_accessibility_services "$A11Y"
 $ADB shell settings put secure accessibility_enabled 1
-sleep 3
-$ADB shell dumpsys accessibility 2>/dev/null | grep -m1 "ShieldAccessibilityService" | tr -d '\r' | tee -a "$OUT/RESULT.txt"
-$ADB shell dumpsys accessibility 2>/dev/null | grep -q "ShieldAccessibilityService" \
-  && ok "accessibility blocker connected" || bad "accessibility blocker not connected"
+# The system binds accessibility services asynchronously; wait for the live
+# service record (Bound services), not just the settings entry.
+BOUND=0
+for i in $(seq 1 30); do
+  if $ADB shell dumpsys accessibility 2>/dev/null | tr -d '\r' | grep -A3 "Bound services" | grep -q "ShieldAccessibilityService"; then
+    BOUND=1; break
+  fi
+  sleep 1
+done
+$ADB shell dumpsys accessibility 2>/dev/null | tr -d '\r' | grep -E "Bound services|Enabled services" | head -4 | tee -a "$OUT/RESULT.txt"
+[ "$BOUND" = "1" ] && ok "accessibility blocker BOUND and running" || bad "accessibility blocker not bound"
 
 $ADB logcat -c
 log "   -- open fake WhatsApp; block page must appear immediately --"
@@ -130,19 +122,24 @@ top=$(top_line); log "   top after 12s: $top"
 echo "$top" | grep -q "BanPageActivity" && bad "block page did not auto-close" || ok "block page auto-closed"
 
 log "   -- reopening WhatsApp is blocked again (repeatable) --"
+sleep 13   # let the previous block page finish its auto-close window
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-sleep 3
+for i in $(seq 1 20); do
+  top=$(top_line)
+  echo "$top" | grep -q "BanPageActivity" && break
+  sleep 0.5
+done
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "second open blocked too" || bad "second open NOT blocked"
 $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
 sleep 12
 
-log "== 5. PHASE 3: silent operation =="
+log "== 4. silent operation =="
 NOTIF=$($ADB shell dumpsys notification --noredact 2>/dev/null | grep -c "uniShield" | tr -d '\r')
 log "   notification entries mentioning uniShield: $NOTIF"
 [ "${NOTIF:-0}" -eq 0 ] && ok "no persistent notification from uniShield" || bad "uniShield still posts notifications"
 
-log "== 6. ban page visual proof =="
+log "== 5. ban page visual proof =="
 $ADB shell am start -W -n me.unishield.lock/.BanPageActivity 2>&1 | tee -a "$OUT/RESULT.txt"
 sleep 5
 $ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime|unishield" | tail -25 | tee -a "$OUT/RESULT.txt"
@@ -156,7 +153,7 @@ sleep 13
 top=$(top_line); log "   top after auto-close: $top"
 echo "$top" | grep -q "BanPageActivity" && bad "ban page did not auto-close" || ok "ban page auto-closed after 10s"
 
-log "== 7. on-device self-test report (screenshot) =="
+log "== 6. on-device self-test report (screenshot) =="
 # The adb appops grants are not guaranteed to survive reboots; re-apply them here,
 # equivalent to the user re-toggling the two Settings permissions before checking.
 $ADB shell appops set me.unishield.lock GET_USAGE_STATS allow

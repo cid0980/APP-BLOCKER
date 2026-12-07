@@ -46,8 +46,12 @@ class GuardService : Service() {
         private const val NOTIF_ID = 4101
 
         private const val POLL_MS = 300L
-        private const val LOOKBACK_MS = 2_500L
-        private const val BAN_COOLDOWN_MS = 11_000L
+        // Long enough to notice an app coming forward even if the poll was busy,
+        // short enough that a reopen right after the page closes is never missed.
+        private const val LOOKBACK_MS = 4_000L
+        // Only bridges the moment between "page closed" and WhatsApp actually going
+        // to the background. An 11 s cooldown here would swallow a legitimate reopen.
+        private const val BAN_COOLDOWN_MS = 2_000L
 
         @Volatile
         var running = false

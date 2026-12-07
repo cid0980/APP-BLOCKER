@@ -1,9 +1,9 @@
 # uniShield
 
-**Blocks WhatsApp & WhatsApp Business on your own Android phone — no computer, no adb.**
+**Blocks WhatsApp & WhatsApp Business on your own Android phone — no computer, no adb, no accessibility.**
 
-The moment WhatsApp or WhatsApp Business opens, a full-screen block page appears
-on top and the app is closed. It stays until you close it, or auto-closes in 10 seconds.
+The moment WhatsApp opens, a WhatsApp-styled "blocked for safety" screen covers it and you are
+returned to your home screen. It repeats every time the app is opened.
 
 ![Block screen](docs/proof/blockpage.png)
 
@@ -13,77 +13,88 @@ on top and the app is closed. It stays until you close it, or auto-closes in 10 
 
 **→ https://github.com/cid0980/APP-BLOCKER/releases/latest/download/uniShield.apk**
 
-Download on the phone, allow "install unknown apps", install. Free and self-contained.
+Install on the phone (allow "install unknown apps" once). Free, self-contained, no other app needed.
 
 ## Setup (2 minutes, all on the phone)
 
 1. Open **uniShield**.
-2. Tap **Accessibility service** → find **uniShield** → turn it **ON** → Allow.
-   (This is what lets uniShield notice WhatsApp instantly and cover it.)
-3. Done. Open WhatsApp to see the block page.
+2. Tap **Usage access** → uniShield → allow. *(This is how it notices WhatsApp opening.)*
+3. Tap **Display over other apps** → allow. *(This lets it show the block page from the background.)*
+4. Status turns to **BLOCKING ACTIVE**. Open WhatsApp to see it.
 
-The status card shows **BLOCKING ACTIVE** when it is armed.
+> **No Accessibility permission is used.** UPI / GPay / PhonePe do not flag this app —
+> the "Payments blocked for safety" screen cannot happen because the app never requests
+> accessibility.
 
-## What it does when WhatsApp opens
+## What happens when WhatsApp opens
 
 | Step | What you see |
 |---|---|
-| WhatsApp comes to the front | Block page appears **in ~1 second** (Accessibility event, not polling) |
-| Block page is up | It **covers WhatsApp completely** — nothing underneath is tappable |
-| 10 seconds pass, or you tap **Close WhatsApp** | WhatsApp is closed and you land on your home screen |
-| You open WhatsApp again | Blocked again, every time |
+| WhatsApp comes to the front | Block page appears in **~1–2 s** (reads Android's own app-usage log) |
+| Page is up | It covers WhatsApp completely — nothing underneath is tappable |
+| 10 s pass, or you tap **Close WhatsApp** | Page closes and you land on your home screen |
+| Open WhatsApp again | Blocked again, every time |
+
+## The block screen
+
+Styled in WhatsApp's own dark palette — green app bar, `#0B141A` body, WhatsApp-green
+button — with a red danger sign:
+
+> ⚠️ **WhatsApp blocked this phone for safety**
+> Access to WhatsApp on this device has been blocked.
+> No messages can be sent or received on this phone.
+> Service · WhatsApp · WhatsApp Business / Date / Reason: Safety restriction
 
 ## How it works (honest version)
 
-- **AccessibilityService** — Android tells the app the instant any app comes to the
-  foreground. That is how the block page appears immediately instead of seconds later.
-- **Closing WhatsApp** — Android does **not** allow one app to kill another app. What
-  uniShield can always do: cover it, then send you home so it is off-screen. The page
-  stays put until it closes, so you never continue inside WhatsApp.
-- **No notification.** The guard is silent; nothing sits in your notification shade.
-- **No usage-access hack, no device owner, no adb.** (Those were v1.0/v1.1; removed.)
+- **Usage access** — Android keeps an app-usage log; uniShield reads the last 2 s of it every
+  350 ms to see WhatsApp coming to the foreground. No accessibility, no notification.
+- **Display over other apps** — with this permission Android lets the app open its block page
+  from the background. uniShield draws **no floating windows of its own**, which is why there
+  is no "displaying over other apps" system notification either.
+- **Closing WhatsApp** — Android forbids one app from killing another. uniShield covers it and
+  then sends you home, so it is off screen. The page stays until it closes, so you never slip
+  back inside.
+- **After reboot** a small receiver restarts the guard; a 15-minute alarm restarts it if Android
+  recycles the process. Both are silent — no notification.
+- **No third-party app** (no Shizuku, no root, no device-owner), **no adb**, **no notification**.
 
 ## Permissions it asks for
 
 | Permission | Why |
 |---|---|
-| **Accessibility** | Required — detect WhatsApp opening + close it |
-| Notifications | Optional — only for a one-time error toast |
+| Usage access | Required — knows when WhatsApp opens |
+| Display over other apps | Required — shows the block page over it, from the background |
+| Receive boot completed | Optional — re-arms the guard after a restart |
 
-uniShield never reads your messages, contacts or any other app's content. The
-accessibility config only listens for "window changed" events from two known package
-names (`com.whatsapp`, `com.whatsapp.w4b`).
+It never reads messages, contacts, or any app's content. The usage query only checks two package
+names: `com.whatsapp` and `com.whatsapp.w4b`.
 
 ## Removing it
 
-Open uniShield → **Remove protection**, or Settings → Accessibility → uniShield → Off,
-then uninstall like any normal app.
+uniShield → **Remove protection**, then uninstall like a normal app.
 
-## Limits — read this once
+## Limits — read once
 
-- **Android forbids one app from killing another.** After the page closes, WhatsApp
-  may still exist in memory; opening it always triggers the block again. For a
-  completely dead app, the owner can disable it at OS level from a PC
-  (`adb shell pm disable-user --user 0 com.whatsapp`) — that is the only true kill.
-- **Factory reset / turning Accessibility off** disables the block. This is a strong
+- **Android forbids killing another app.** After the page closes WhatsApp may stay in memory;
+  opening it always triggers the block again. A truly disabled app needs the owner's tools on a PC
+  (`adb shell pm disable-user --user 0 com.whatsapp`).
+- Some OEM skins (MIUI/HyperOS, ColorOS, Funtouch) need **Autostart** enabled for the guard to
+  stay alive; if blocking stops, open uniShield once.
+- Turning Usage access off, or revoking Display over apps, disarms the block. This is a strong
   fence, not a prison.
-- The block screen is a **device-policy-style screen for your own phone**. It makes no
-  network calls and stores no data. Do not use it on anyone else's device.
-- Some aggressive OEM skins (MIUI, ColorOS) may kill background services; the
-  Accessibility Service is protected by the system and typically survives, but if the
-  block stops, re-open uniShield / re-check the Accessibility toggle.
+- The screen is a **self-restriction screen for your own phone**. Offline, stores nothing, no
+  tracking. Don't use it on someone else's device.
 
-## Testing status
+## Testing
 
-Every push builds the APK and runs an automated emulator test. Latest run: **12/12 checks
-passed** — accessibility bound, block page fired ≤1s, page covering WhatsApp, auto-close
-after 10s, repeat-blocking, no notifications. Report + screenshots:
-Actions → `build-apk` → latest run → artifact `device-test-report`.
-
-Screenshots in [`docs/proof/`](docs/proof/).
+Every push builds the APK and runs an automated emulator suite: latest run **14/14 checks** —
+no accessibility declared, guard starts, block page fires in ≤2 s, covers WhatsApp, auto-closes,
+returns home, repeat-blocks, zero notifications. Report + screenshots in the Actions artifact
+`device-test-report`.
 
 ## Build yourself
 
 ```bash
-./gradlew assembleRelease   # needs JDK 17 + Android SDK 35
+./gradlew assembleRelease   # JDK 17 + Android SDK 35
 ```

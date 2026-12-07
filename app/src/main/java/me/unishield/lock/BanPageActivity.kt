@@ -18,37 +18,33 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.random.Random
 
 /**
- * Full-screen "your number and IP are banned" page.
+ * Professional full-screen block notice.
  *
- * - Opaque, focusable, touchable: NOTHING on WhatsApp underneath is reachable.
- * - Auto-closes after AUTO_CLOSE_MS together with the blocked app (which the
- *   guard also force-stops) unless the user taps OK first.
- * - Purely local prank screen for your own device — it never contacts a server.
+ * - Outermost window: nothing underneath is visible or tappable.
+ * - Stays until WhatsApp is closed; auto-closes after AUTO_CLOSE_MS.
+ * - "Close WhatsApp" sends the app home and, with Shizuku connected, hard-stops it.
+ * - Deliberately NO fake "banned" claim: looks like a legitimate device policy screen.
  */
 class BanPageActivity : Activity() {
 
     companion object {
-        /** Auto-dismiss the error screen (and the blocked app) after this long. */
         const val AUTO_CLOSE_MS = 10_000L
     }
 
-    private var finished = false
+    private var closing = false
     private val handler = Handler(Looper.getMainLooper())
-
-    private val autoClose = Runnable { dismissAndCloseApp() }
+    private val autoClose = Runnable { closeWhatsAppAndPage() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Make the window fully opaque so the tapped-through bug can't happen.
         window.setBackgroundDrawableResource(android.R.color.black)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setDimAmount(1f)
-        window.statusBarColor = Color.parseColor("#07090C")
-        window.navigationBarColor = Color.parseColor("#07090C")
+        window.statusBarColor = Color.parseColor("#0F1419")
+        window.navigationBarColor = Color.parseColor("#0F1419")
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -69,6 +65,13 @@ class BanPageActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // If the blocked app is re-detected while this page is up, restart the timer.
+        handler.removeCallbacks(autoClose)
+        handler.postDelayed(autoClose, AUTO_CLOSE_MS)
+    }
+
     override fun onStart() {
         super.onStart()
         handler.removeCallbacks(autoClose)
@@ -87,22 +90,23 @@ class BanPageActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Back = dismiss the error and close the blocked app too.
-        dismissAndCloseApp()
+        closeWhatsAppAndPage()
     }
 
     /**
-     * Closes this page. In device-owner mode the blocked app is already
-     * force-stopped by suspension (Android stops a suspended package), so the
-     * app cannot be "left running" behind this screen.
+     * Closes WhatsApp, then always leaves the block page — so the user never
+     * ends up back inside the blocked app.
      */
-    private fun dismissAndCloseApp() {
-        if (finished) return
-        finished = true
+    private fun closeWhatsAppAndPage() {
+        if (closing) return
+        closing = true
 
-        // Re-assert the block (public API; suspending a running app stops it).
+        // Kill it if possible (Shizuku), otherwise send it home from the guard.
+        if (ShizukuShell.hasPermission()) {
+            Blocker.BLOCKED.forEach { ShizukuShell.forceStop(it) }
+        }
         try {
-            if (Blocker.isDeviceOwner(this)) Blocker.applyMode(this)
+            sendBroadcast(Intent(GuardService.ACTION_CLOSE_APP).setPackage(packageName))
         } catch (_: Throwable) {
         }
 
@@ -118,66 +122,91 @@ class BanPageActivity : Activity() {
     }
 
     private fun buildPage(): View {
-        val ref = "WS-" + Random.nextInt(100, 999) + "-" +
-            Integer.toHexString(Random.nextInt(0x1000, 0xFFFF)).uppercase()
+        val bg = Color.parseColor("#0F1419")
+        val card = Color.parseColor("#171E26")
+        val text = Color.parseColor("#EAF0F6")
+        val dim = Color.parseColor("#93A1B0")
+        val accent = Color.parseColor("#4C8DFF")
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#07090C"))
-            setPadding(dp(32), dp(32), dp(32), dp(32))
-            // Absorb every touch so nothing falls through to the app underneath.
+            setBackgroundColor(bg)
+            setPadding(dp(28), dp(28), dp(28), dp(28))
             isClickable = true
             isFocusable = true
-            setOnClickListener { /* swallow */ }
+            setOnClickListener { }
         }
 
-        root.addView(text("ACCESS · REVOKED", 12f, "#FF5A5F", Typeface.DEFAULT_BOLD).apply {
-            letterSpacing = 0.25f
-            gravity = Gravity.CENTER
-        })
-
-        root.addView(text("\nAccount banned", 30f, "#FFFFFF", Typeface.DEFAULT_BOLD).apply {
-            gravity = Gravity.CENTER
-        })
-
-        val body = "This number and network address (IP) have been flagged " +
-            "for violating the WhatsApp Terms of Service.\n\n" +
-            "WhatsApp can no longer be used on this device. Removing and reinstalling the app " +
-            "will not lift this restriction."
-        root.addView(text("\n$body", 15f, "#B9C0CC", Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.25f)
-        })
-
-        root.addView(text("\nReference: $ref", 12f, "#5A6572", Typeface.MONOSPACE).apply {
-            gravity = Gravity.CENTER
-        })
-
-        val countdown = text("", 12f, "#8A97A5", Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
+        // Shield emblem
+        val shield = android.widget.ImageView(this).apply {
+            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(accent)
+                setSize(dp(72), dp(72))
+            })
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
+                gravity = Gravity.CENTER
+            }
         }
-        root.addView(countdown.apply { setPadding(0, dp(14), 0, 0) })
+        root.addView(shield)
+        root.addView(textView("Blocked by device policy", 20f, text, Typeface.DEFAULT_BOLD).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, dp(10))
+        })
 
-        root.addView(Button(this).apply {
-            text = "OK"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#07090C"))
+        root.addView(textView(
+            "WhatsApp and WhatsApp Business are disabled on this device. " +
+                "This restriction was set by the device owner and cannot be lifted from inside the app.",
+            14f, dim, Typeface.DEFAULT
+        ).apply {
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 1.35f)
+        })
+
+        // Info card
+        val cardView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2EE6A8"))
+                setColor(card)
                 cornerRadius = dp(14).toFloat()
             }
-            setOnClickListener { dismissAndCloseApp() }
-            val lp = LinearLayout.LayoutParams(dp(160), dp(52))
-            lp.topMargin = dp(18)
-            layoutParams = lp
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(26) }
+        }
+        cardView.addView(infoRow("Policy", "App restriction"))
+        cardView.addView(infoRow("Blocked apps", "WhatsApp · WhatsApp Business"))
+        cardView.addView(infoRow("Status", "Enforced on this device"))
+        root.addView(cardView)
+
+        val countdown = textView("", 12f, dim, Typeface.DEFAULT).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(22), 0, dp(10))
+        }
+        root.addView(countdown)
+
+        root.addView(Button(this).apply {
+            text = "Close WhatsApp"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(accent)
+                cornerRadius = dp(12).toFloat()
+            }
+            setOnClickListener { closeWhatsAppAndPage() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
+            )
         })
 
-        // Live countdown text ("closing in 10…")
+        // countdown ticker
         val ticker = object : Runnable {
-            var left = AUTO_CLOSE_MS / 1000
+            var left = (AUTO_CLOSE_MS / 1000).toInt()
             override fun run() {
-                if (finished) return
+                if (closing) return
                 countdown.text = if (left > 0) "Closing automatically in ${left}s" else ""
                 if (left > 0) {
                     left--
@@ -186,15 +215,27 @@ class BanPageActivity : Activity() {
             }
         }
         handler.post(ticker)
-
         return root
     }
 
-    private fun text(s: String, sp: Float, color: String, family: Typeface): TextView =
+    private fun infoRow(label: String, value: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(7), 0, dp(7))
+            addView(textView(label, 12f, Color.parseColor("#93A1B0"), Typeface.DEFAULT).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
+            })
+            addView(textView(value, 13f, Color.parseColor("#EAF0F6"), Typeface.DEFAULT_BOLD).apply {
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f)
+            })
+        }
+
+    private fun textView(s: String, sp: Float, color: Int, family: Typeface): TextView =
         TextView(this).apply {
             text = s
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            setTextColor(Color.parseColor(color))
+            setTextColor(color)
             typeface = family
         }
 

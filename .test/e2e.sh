@@ -97,84 +97,53 @@ $ADB exec-out screencap -p > "$OUT/phase1.png" 2>/dev/null && log "   screenshot
 
 
 
-log "== 4. PHASE 2: device owner enforcement =="
-# Install WhatsApp Business BEFORE ownership so the boot apply covers both apps.
-$ADB install -r "$FWB" >/dev/null 2>&1
-do_out=$($ADB shell dpm set-device-owner me.unishield.lock/.AdminReceiver 2>&1 | tr -d '\r')
-log "   dpm: $do_out"
-echo "$do_out" | grep -qi "Success" && ok "device owner set" || bad "device owner not set"
+log "== 4. PHASE 2: accessibility blocker (no adb, no device owner) =="
+A11Y="me.unishield.lock/me.unishield.lock.ShieldAccessibilityService"
+$ADB shell settings put secure enabled_accessibility_services "$A11Y" | tee -a "$OUT/RESULT.txt"
+$ADB shell settings put secure accessibility_enabled 1
+sleep 3
+$ADB shell dumpsys accessibility 2>/dev/null | grep -m1 "ShieldAccessibilityService" | tr -d '\r' | tee -a "$OUT/RESULT.txt"
+$ADB shell dumpsys accessibility 2>/dev/null | grep -q "ShieldAccessibilityService" \
+  && ok "accessibility blocker connected" || bad "accessibility blocker not connected"
 
-# A already-running app process can't see the new device-owner state, so a
-# reboot is the real-world step that arms enforcement (BootReceiver +
-# service onCreate applyMode). Same as the README instructs.
-log "   -- reboot to arm device-owner enforcement (real-world step) --"
-$ADB reboot
-sleep 20
-wait_boot || bad "reboot failed"
-sleep 25
-$ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
-sleep 10
-$ADB logcat -d -s uniShield:* 2>/dev/null | tail -15 | tee -a "$OUT/RESULT.txt"
-wait_susp com.whatsapp 30 || true
-st=$(susp_state com.whatsapp); stb=$(susp_state com.whatsapp.w4b)
-log "   after device-owner boot: wa=${st:-false} w4b=${stb:-false}"
-[ "${st:-}" = "true" ] && ok "WhatsApp suspended after ownership boot" || bad "WhatsApp NOT suspended after ownership boot"
-[ "${stb:-}" = "true" ] && ok "WhatsApp Business suspended after ownership boot" || bad "WhatsApp Business NOT suspended"
+$ADB logcat -c
+log "   -- open fake WhatsApp; block page must appear immediately --"
+T0=$(date +%s)
+$ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
+for i in $(seq 1 20); do
+  top=$(top_line)
+  echo "$top" | grep -q "BanPageActivity" && break
+  sleep 0.5
+done
+T1=$(date +%s)
+top=$(top_line); log "   top: $top (after $((T1-T0))s)"
+echo "$top" | grep -q "BanPageActivity" && ok "block page appeared in $((T1-T0))s" || bad "block page did not appear"
 
-log "   -- suspended app cannot reach foreground --"
+log "   -- WhatsApp must be off screen (home pressed) --"
+sleep 2
+$ADB shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | tr -d '\r' | grep -q "com.whatsapp/.Main" \
+  && bad "WhatsApp still in foreground" || ok "WhatsApp is not in the foreground"
+
+log "   -- block page auto-closes in ~10s --"
+sleep 12
+top=$(top_line); log "   top after 12s: $top"
+echo "$top" | grep -q "BanPageActivity" && bad "block page did not auto-close" || ok "block page auto-closed"
+
+log "   -- reopening WhatsApp is blocked again (repeatable) --"
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 sleep 3
 top=$(top_line); log "   top: $top"
-echo "$top" | grep -qE "com\.whatsapp/\.Main( |\}|$)" && bad "suspended app reached foreground" || ok "suspended app cannot open"
+echo "$top" | grep -q "BanPageActivity" && ok "second open blocked too" || bad "second open NOT blocked"
+$ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
+sleep 12
 
-log "   -- fresh install must be auto-blocked (receiver OR self-heal) --"
-$ADB shell pm uninstall com.whatsapp 2>&1 | tee -a "$OUT/RESULT.txt"
-sleep 1
-$ADB install -r "$FW" 2>&1 | tail -1 | tee -a "$OUT/RESULT.txt"
-T0=$(date +%s)
-if wait_susp com.whatsapp 40; then
-  T1=$(date +%s)
-  ok "fresh install auto-blocked in $((T1-T0))s"
-else
-  bad "fresh install NOT blocked within 40s"
-fi
-log "   receiver evidence:"
-$ADB logcat -d -s uniShield:* 2>/dev/null | grep -E "blocked com.whatsapp|suspend request" | tail -5 | tee -a "$OUT/RESULT.txt"
-
-log "== 5. PHASE 3: reboot persistence =="
-$ADB reboot
-sleep 20
-wait_boot || bad "reboot failed"
-wait_susp com.whatsapp 40 && WA_OK=1 || WA_OK=0
-wait_susp com.whatsapp.w4b 20 && W4B_OK=1 || W4B_OK=0
-st=$(susp_state com.whatsapp); stb=$(susp_state com.whatsapp.w4b)
-log "   after reboot: wa=${st:-false} w4b=${stb:-false}"
-[ "$WA_OK" = "1" ] && ok "suspension survived reboot" || bad "suspension LOST after reboot"
-[ "$W4B_OK" = "1" ] && ok "WhatsApp Business still suspended" || bad "WhatsApp Business not suspended"
-
-log "   -- guard auto-restart after reboot --"
-sleep 30
-$ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "GuardService" \
-  && ok "guard auto-restarted after reboot" || bad "guard did not restart"
-
-log "   -- overlay/tripwire layer after reboot (open blocked app) --"
-$ADB logcat -c
-$ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-sleep 8
-$ADB logcat -d -s uniShield:* 2>/dev/null | tail -8 | tee -a "$OUT/RESULT.txt"
-G_DETECT2=$($ADB logcat -d -s uniShield:* 2>/dev/null | grep -c "blocked app detected" | tr -d '\r')
-if [ "${G_DETECT2:-0}" -ge 1 ]; then
-  ok "guard still detecting blocked app after reboot"
-else
-  # expected when the app is suspended: it cannot launch, so nothing to detect
-  top=$($ADB shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity" | tr -d '\r')
-  echo "$top" | grep -qE "com\.whatsapp/\.Main( |\})" \
-    && bad "blocked app opened after reboot and guard was silent" \
-    || ok "blocked app cannot open at all (suspension active, nothing to detect)"
-fi
+log "== 5. PHASE 3: silent operation =="
+NOTIF=$($ADB shell dumpsys notification --noredact 2>/dev/null | grep -c "uniShield" | tr -d '\r')
+log "   notification entries mentioning uniShield: $NOTIF"
+[ "${NOTIF:-0}" -eq 0 ] && ok "no persistent notification from uniShield" || bad "uniShield still posts notifications"
 
 log "== 6. ban page visual proof =="
-$ADB shell am start -W -n me.unishield.lock/.MainActivity --ez preview_ban true 2>&1 | tee -a "$OUT/RESULT.txt"
+$ADB shell am start -W -n me.unishield.lock/.BanPageActivity 2>&1 | tee -a "$OUT/RESULT.txt"
 sleep 5
 $ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime|unishield" | tail -25 | tee -a "$OUT/RESULT.txt"
 top=$(top_line); log "   top: $top"

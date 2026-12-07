@@ -41,56 +41,35 @@ class TestResultActivity : Activity() {
     }
 
     private fun runTests(): List<Triple<String, Boolean, String>> {
-        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        val admin = ComponentName(this, AdminReceiver::class.java)
         val out = mutableListOf<Triple<String, Boolean, String>>()
 
-        val owner = try { dpm.isDeviceOwnerApp(packageName) } catch (_: Throwable) { false }
-        out.add(Triple("Device owner", owner, if (owner) "enforcement available" else "run the adb command"))
+        val a11y = ShieldAccessibilityService.running
+        out.add(Triple("Accessibility blocker (REQUIRED)", a11y,
+            if (a11y) "active — blocks the moment WhatsApp opens" else "enable it in the app"))
+
+        val shizukuInstalled = ShizukuShell.isInstalled(this)
+        out.add(Triple("Shizuku installed (optional)", shizukuInstalled,
+            if (shizukuInstalled) "increases block strength" else "not installed"))
+
+        val shizuku = ShizukuShell.hasPermission()
+        out.add(Triple("Shizuku connected (optional)", shizuku,
+            if (shizuku) "complete block available" else "connect for OS-level kill"))
 
         val installed = Blocker.installedBlocked(this)
-        out.add(Triple(
-            "Blocked app installed",
-            installed.isNotEmpty(),
-            if (installed.isEmpty()) "install WhatsApp to test" else installed.joinToString()
-        ))
+        out.add(Triple("Blocked app installed", installed.isNotEmpty(),
+            if (installed.isEmpty()) "install WhatsApp to test" else installed.joinToString()))
 
         installed.forEach { pkg ->
-            val blocked = Blocker.isBlocked(this, pkg)
-            out.add(Triple("  $pkg suspended", blocked, if (blocked) "system confirms" else "NOT blocked"))
+            val disabled = Blocker.isDisabled(this, pkg)
+            out.add(Triple("  $pkg disabled at OS level", disabled,
+                if (disabled) "cannot be launched at all" else "block screen will handle it"))
         }
 
-        val unknown = try {
-            dpm.getUserRestrictions(ComponentName(this, AdminReceiver::class.java))
-                .getBoolean("no_install_unknown_sources", false)
-        } catch (_: Throwable) { false }
-        out.add(Triple("Unknown-source installs blocked", unknown, "set-restriction no_install_unknown_sources"))
-
-        val usage = hasUsage()
-        out.add(Triple("Usage access (tripwire)", usage, if (usage) "live" else "grant it in app"))
-
-        val overlay = Settings.canDrawOverlays(this)
-        out.add(Triple("Display over apps (overlay)", overlay, if (overlay) "live" else "grant it in app"))
-
-        val running = GuardService.running
-        out.add(Triple("Guard service running", running, "auto-starts, survives reboot"))
+        val guard = GuardService.running
+        out.add(Triple("Guard service running", guard, "no notification, starts with blocker"))
 
         return out
     }
-
-    private fun hasUsage(): Boolean = try {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        val mode = if (android.os.Build.VERSION.SDK_INT >= 29)
-            appOps.unsafeCheckOpNoThrow(
-                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-                android.os.Process.myUid(), packageName
-            )
-        else @Suppress("DEPRECATION") appOps.checkOpNoThrow(
-            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
-            android.os.Process.myUid(), packageName
-        )
-        mode == android.app.AppOpsManager.MODE_ALLOWED
-    } catch (_: Throwable) { false }
 
     private fun build(report: List<Triple<String, Boolean, String>>): android.view.View {
         val root = LinearLayout(this).apply {

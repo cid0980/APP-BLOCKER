@@ -3,9 +3,8 @@ package me.unishield.lock
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.AppOpsManager
 import android.app.NotificationManager
-import android.app.admin.DevicePolicyManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -30,12 +29,8 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
 
-    private lateinit var dpm: DevicePolicyManager
-    private lateinit var admin: ComponentName
-
     private lateinit var statusBox: LinearLayout
-    private lateinit var modeButtons: LinearLayout
-    private lateinit var serviceButton: Button
+    private lateinit var permsBox: LinearLayout
 
     private val bgColor = "#0B0F14"
     private val cardColor = "#131A22"
@@ -43,57 +38,34 @@ class MainActivity : Activity() {
     private val dimColor = "#8A97A5"
     private val accent = "#2EE6A8"
     private val danger = "#FF5A5F"
+    private val blue = "#4C8DFF"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        admin = ComponentName(this, AdminReceiver::class.java)
-
         setContentView(buildUi())
         askNotificationPermission()
-        startGuardIfNeeded()
         refresh()
-        if (intent?.getBooleanExtra("preview_ban", false) == true) previewBan()
-    }
-
-    /** Opening the app arms protection — it exists to be on. */
-    private fun startGuardIfNeeded() {
-        if (GuardService.running) return
-        try {
-            startForegroundService(Intent(this, GuardService::class.java))
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun previewBan() {
-        startActivity(
-            Intent(this, BanPageActivity::class.java)
-                .putExtra(GuardService.EXTRA_REASON, "preview")
-        )
     }
 
     override fun onResume() {
         super.onResume()
-        // Cheap idempotent re-apply: opening the app is how the owner (re)arms
-        // after granting device-owner status.
-        if (Blocker.isDeviceOwner(this)) Blocker.applyMode(this)
-        startGuardIfNeeded()
         refresh()
     }
 
     // ------------------------------------------------------------------ UI
 
     private fun buildUi(): View {
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.parseColor(bgColor)) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor(bgColor))
-            setPadding(dp(20), dp(28), dp(20), dp(36))
+            setPadding(dp(20), dp(28), dp(20), dp(40))
         }
+        scroll.addView(root)
 
         root.addView(title("uniShield"))
-        root.addView(dim("WhatsApp + WhatsApp Business blocker · device-owner mode"))
+        root.addView(dim("WhatsApp + WhatsApp Business blocker · works without a computer"))
 
-        // ---- status card
+        // ---- status
         root.addView(sectionLabel("STATUS"))
         statusBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -102,318 +74,250 @@ class MainActivity : Activity() {
         }
         root.addView(statusBox)
 
-        // ---- mode card
-        root.addView(sectionLabel("BLOCK MODE"))
-        root.addView(dim("Suspend: greyed icon + 'paused by admin' dialog + real force-stop.\nHide: app vanishes from the launcher entirely."))
-        modeButtons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            weightSum = 2f
-        }
-        root.addView(modeButtons)
+        // ---- required permissions
+        root.addView(sectionLabel("REQUIRED — tap each to open the exact page"))
+        permsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(permsBox)
+
+        // ---- optional: shizuku
+        root.addView(sectionLabel("OPTIONAL — complete block (Shizuku)"))
+        root.addView(dim(
+            "Without Shizuku, the block screen appears the instant WhatsApp opens and WhatsApp is sent " +
+            "to the home screen (Android does not let a normal app kill another app).\n\n" +
+            "For a truly dead app — even reopened from Recents — connect Shizuku (free app, 2-minute " +
+            "setup on the phone itself, no computer, no adb):"
+        ))
+        root.addView(actionButton("1 · Get Shizuku", cardColor, textColor) { openShizuku() })
+        root.addView(actionButton("2 · Start Shizuku & allow uniShield", cardColor, textColor) {
+            startShizuku()
+        })
+        root.addView(actionButton("3 · Hard-block now (needs Shizuku)", cardColor, accent) {
+            hardBlock()
+        })
 
         // ---- actions
-        root.addView(sectionLabel("ACTIONS"))
-        serviceButton = actionButton("Start guard", accent, "#07090C") { toggleService() }
-        root.addView(serviceButton)
-        root.addView(actionButton("Preview ban page", cardColor, textColor) { previewBan() })
-        root.addView(actionButton("Suspend now ✕ test", cardColor, textColor) { suspendNow() })
-        root.addView(actionButton("Temporarily suspend protection", cardColor, textColor) { unsuspendNow() })
-        root.addView(actionButton("Open app permissions helper", cardColor, textColor) {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
+        root.addView(sectionLabel("TEST"))
+        root.addView(actionButton("Preview block screen", cardColor, textColor) {
+            startActivity(Intent(this, BanPageActivity::class.java))
         })
-        root.addView(actionButton("Remove protection (needed before uninstall)", cardColor, danger) {
+        root.addView(actionButton("Open self-test report", cardColor, textColor) {
+            startActivity(Intent(this, TestResultActivity::class.java))
+        })
+        root.addView(actionButton("Remove protection (before uninstall)", cardColor, danger) {
             confirmRemoveProtection()
         })
 
-        // ---- setup
-        root.addView(sectionLabel("ONE-TIME SETUP (computer, 10 min)"))
-        root.addView(dim(
-            "1. On the phone: Settings → About → tap \"Build number\" 7× to unlock Developer options.\n" +
-            "2. Developer options → enable USB debugging. Connect USB, allow the computer.\n" +
-            "3. On the computer run the command below (ADB from platform-tools).\n" +
-            "4. Keep this app installed — then install WhatsApp to see the ban page.\n\n" +
-            "⚠ set-device-owner only works on a phone with NO Google accounts added yet. " +
-            "On Xiaomi/Redmi/OPPO/Vivo: remove all accounts first (Settings → Accounts), " +
-            "or factory reset and skip account setup, then run the command."
-        ))
-
-        val cmd = "adb shell dpm set-device-owner me.unishield.lock/.AdminReceiver"
-        root.addView(codeBlock(cmd))
-        root.addView(dim("If it says \"already set\", run once:\n" +
-            "adb shell pm uninstall --user 0 com.whatsapp ; adb shell pm uninstall --user 0 com.whatsapp.w4b\n" +
-            "…then reinstall what you need and try the command again."))
-
-        root.addView(dim("\nYou also need the permissions marked ✗ above: Usage access + Display over other apps. " +
-            "Tap each one in Status to open its settings page."))
-
-        val scroll = ScrollView(this).apply { addView(root) }
         return scroll
     }
+
+    // ------------------------------------------------------------------ refresh
 
     private fun refresh() {
         if (!::statusBox.isInitialized) return
         statusBox.removeAllViews()
+        permsBox.removeAllViews()
 
-        val owner = try { dpm.isDeviceOwnerApp(packageName) } catch (_: Throwable) { false }
-        val active = try { dpm.isAdminActive(admin) } catch (_: Throwable) { false }
-        val service = GuardService.running
-        val usage = hasUsageAccess()
-        val overlay = Settings.canDrawOverlays(this)
-        val notif = notificationEnabled()
-        val blockedNow = blockedState()
-
-        statusRow("Device owner", owner)
-        statusRow("Admin active", active)
-        statusRow("Guard service", service)
-        statusRow("Usage access", usage, "tap to grant")
-        statusRow("Display over other apps", overlay, "tap to grant")
-
-        if (Build.VERSION.SDK_INT >= 33) statusRow("Notifications", notif, "tap to grant")
+        val a11y = isAccessibilityEnabled()
+        val shizukuReady = ShizukuShell.hasPermission()
+        val shizukuInstalled = ShizukuShell.isInstalled(this)
+        val whatsappInstalled = Blocker.installedBlocked(this).isNotEmpty()
 
         statusBox.addView(statusLine(
-            "Block mode: " + if (Blocker.mode(this) == Blocker.MODE_HIDE) "Hide" else "Suspend",
+            if (a11y) "BLOCKING ACTIVE" else "NOT ARMED — enable Accessibility for uniShield",
+            if (a11y) accent else danger, 16f, Typeface.BOLD
+        ))
+        statusBox.addView(statusLine(
+            if (a11y) "WhatsApp is blocked the moment it opens."
+            else "Tap the Accessibility row below to turn it on.",
             dimColor
         ))
         statusBox.addView(statusLine(
-            "WhatsApp blocked right now: " + when (blockedNow) {
-                null -> "n/a (no owner or not installed)"
-                true -> "YES"
-                false -> "not yet"
-            },
-            if (blockedNow == true) accent else if (blockedNow == null) danger else dimColor
+            "Shizuku complete-block: " + if (shizukuReady) "CONNECTED" else "not connected",
+            if (shizukuReady) accent else dimColor
         ))
-
-        val protectionOn = service && owner
         statusBox.addView(statusLine(
-            if (protectionOn) "PROTECTION: LOCKED IN" else "PROTECTION: NOT ARMED",
-            if (protectionOn) accent else danger, 16f, Typeface.BOLD
+            "WhatsApp installed: " + if (whatsappInstalled) "yes (being blocked)" else "no",
+            dimColor
         ))
 
-        // mode buttons
-        modeButtons.removeAllViews()
-        val isHide = Blocker.mode(this) == Blocker.MODE_HIDE
-        modeButtons.addView(modeButton("Suspend", !isHide) {
-            Blocker.setMode(this, Blocker.MODE_SUSPEND)
-            applyMode()
-        })
-        modeButtons.addView(modeButton("Hide", isHide) {
-            Blocker.setMode(this, Blocker.MODE_HIDE)
-            applyMode()
-        })
+        // ---- permission rows (tap = exact page)
+        permRow(
+            "Accessibility service",
+            "REQUIRED · detects WhatsApp instantly and closes it",
+            a11y
+        ) { openAccessibilitySettings() }
 
-        serviceButton.text = if (service) "Stop guard (disarm)" else "Start guard (arm)"
-        serviceButton.setTextColor(
-            Color.parseColor(if (service) textColor else "#07090C")
-        )
+        permRow(
+            if (shizukuInstalled) "Shizuku permission" else "Shizuku (not installed)",
+            "OPTIONAL · complete block, survives Recents",
+            shizukuReady
+        ) {
+            if (!shizukuInstalled) openShizuku()
+            else startShizuku()
+        }
     }
 
-    private fun statusRow(label: String, ok: Boolean, hint: String = "") {
+    private fun permRow(title: String, subtitle: String, ok: Boolean, onClick: () -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(5), 0, dp(5))
+            background = card()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            isClickable = true
+            setOnClickListener { onClick() }
         }
-        row.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.parseColor(textColor))
-            textSize = 15f
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        row.addView(TextView(this).apply {
-            text = if (ok) "✓ OK" else "✗ NEEDED"
-            setTextColor(Color.parseColor(if (ok) accent else danger))
+        }
+        col.addView(TextView(this).apply {
+            text = title
+            setTextColor(Color.parseColor(textColor))
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
         })
-        row.isClickable = true
-        row.setOnClickListener { openFor(label) }
-        statusBox.addView(row)
+        col.addView(TextView(this).apply {
+            text = subtitle
+            setTextColor(Color.parseColor(dimColor))
+            textSize = 11f
+            setPadding(0, dp(3), 0, 0)
+        })
+        row.addView(col)
+        row.addView(TextView(this).apply {
+            text = if (ok) "✓ ON" else "TAP →"
+            setTextColor(Color.parseColor(if (ok) accent else danger))
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+        })
+        permsBox.addView(row)
     }
 
-    private fun openFor(label: String) {
-        when {
-            label == "Usage access" -> openUsageAccess()
-            label == "Display over other apps" -> openOverlay()
-            label == "Notifications" -> openNotifications()
-            label == "Device owner" || label == "Admin active" -> showOwnerHelp()
-            else -> {}
+    // ------------------------------------------------------------------ settings intents (exact pages)
+
+    private fun isAccessibilityEnabled(): Boolean {
+        if (ShieldAccessibilityService.running) return true
+        return try {
+            val expected = ComponentName(this, ShieldAccessibilityService::class.java).flattenToString()
+            (Settings.Secure.getString(
+                contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: "").split(":").any { it.equals(expected, ignoreCase = true) }
+        } catch (_: Throwable) {
+            false
         }
     }
 
-    /** Lands directly on uniShield's row in Usage access (falls back through OEMs). */
-    private fun openUsageAccess() {
+    /** Opens the accessibility page; OEMs hide the toggle deep inside, so hint clearly. */
+    private fun openAccessibilitySettings() {
         val attempts = listOf(
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")),
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
-            // MIUI / HyperOS hides usage access under Security Center
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            // MIUI / HyperOS accessibility lives under Security Center
             Intent().setClassName(
                 "com.miui.securitycenter",
-                "com.miui.permcenter.permissions.PermissionsEditorActivity"
-            ).putExtra("extra_pkgname", packageName),
+                "com.miui.permcenter.accessibility.accessibilityscreen.AccessibilityActivity"
+            ),
             Intent().setClassName(
                 "com.miui.securitycenter",
-                "com.miui.permcenter.permissions.AppPermissionsEditorActivity"
-            ).putExtra("extra_pkgname", packageName)
+                "com.miui.permcenter.accessibility.AccessibilityActivity"
+            )
         )
-        openWithFallback(attempts, "Turn usage access ON for uniShield, then come back")
-    }
-
-    /** Lands directly on the "Display over other apps" page for uniShield. */
-    private fun openOverlay() {
-        val attempts = listOf(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
-            // MIUI / HyperOS
-            Intent().setClassName(
-                "com.miui.securitycenter",
-                "com.miui.permcenter.permissions.PermissionsEditorActivity"
-            ).putExtra("extra_pkgname", packageName),
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-        )
-        openWithFallback(attempts, "Turn ON \"Display over other apps\" for uniShield, then come back")
-    }
-
-    private fun openNotifications() {
-        val i = if (Build.VERSION.SDK_INT >= 26)
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-        else
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
         openWithFallback(
-            listOf(i, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))),
-            "Allow notifications for uniShield"
+            attempts,
+            "Turn ON uniShield under \"Installed services\" / \"Downloaded apps\""
         )
     }
 
-    /** Try each intent until one opens; show a hint Toast so the user knows what to do. */
     private fun openWithFallback(attempts: List<Intent>, hint: String) {
         for (intent in attempts) {
             try {
                 startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 toast(hint)
                 return
+            } catch (_: ActivityNotFoundException) {
+                // next
+            } catch (_: SecurityException) {
+                // next
+            }
+        }
+        toast("Open Settings → Accessibility → uniShield")
+    }
+
+    // ------------------------------------------------------------------ shizuku
+
+    private fun openShizuku() {
+        val isInstalled = ShizukuShell.isInstalled(this)
+        if (isInstalled) {
+            try {
+                startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
+                toast("Start Shizuku (Wireless debugging → Start), then come back")
+                return
             } catch (_: Throwable) {
-                // try the next one
             }
         }
-        toast("Open Settings → Apps → uniShield and allow it there")
-    }
-
-    private fun showOwnerHelp() {
-        AlertDialog.Builder(this)
-            .setTitle("Make this app Device Owner")
-            .setMessage(
-                "This is a one-time step on a computer.\n\n" +
-                "1. Install ADB (platform-tools) on the computer.\n" +
-                "2. Connect the phone by USB and allow debugging.\n" +
-                "3. Run:\n\n" +
-                "adb shell dpm set-device-owner me.unishield.lock/.AdminReceiver\n\n" +
-                "It fails if the phone has any Google account added. Remove accounts " +
-                "(Settings → Accounts) or factory reset, then try again."
-            )
-            .setPositiveButton("Copy command") { _, _ ->
-                val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cb.setPrimaryClip(ClipData.newPlainText(
-                    "cmd", "adb shell dpm set-device-owner me.unishield.lock/.AdminReceiver"
-                ))
-                toast("Copied")
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    // ------------------------------------------------------------------ actions
-
-    private fun toggleService() {
-        val i = Intent(this, GuardService::class.java)
-        if (GuardService.running) {
-            stopService(i)
-            toast("Guard stopped — protection is off")
-        } else {
-            startForegroundService(i)
-            applyMode()
-            toast("Guard armed")
+        // Official download page
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
+        } catch (_: Throwable) {
+            toast("Open https://shizuku.rikka.app/download/")
         }
-        // let the service flip its own running flag before refresh
-        statusBox.postDelayed({ refresh() }, 300)
     }
 
-    private fun suspendNow() {
-        val owner = try { dpm.isDeviceOwnerApp(packageName) } catch (_: Throwable) { false }
-        if (!owner) {
-            toast("Needs device owner (run the adb command first)")
+    private fun startShizuku() {
+        if (!ShizukuShell.isInstalled(this)) {
+            openShizuku()
             return
         }
-        setBlocked(true)
-        toast("Suspended")
+        if (!ShizukuShell.isBinderAlive()) {
+            // Shizuku app is installed but not started; opening it lets the user press Start.
+            try {
+                startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
+            } catch (_: Throwable) {
+            }
+            toast("Press \"Start\" in Shizuku, then return here and tap again")
+            return
+        }
+        if (!ShizukuShell.hasPermission()) {
+            ShizukuShell.requestPermission()
+            toast("Allow the Shizuku prompt, then tap again")
+        } else {
+            toast("Shizuku already connected ✓")
+        }
         refresh()
     }
 
-    private fun unsuspendNow() {
-        val owner = try { dpm.isDeviceOwnerApp(packageName) } catch (_: Throwable) { false }
-        if (!owner) return
-        setBlocked(false)
-        toast("Protection temporarily lifted — tap Suspend or restart guard to re-arm")
-        refresh()
+    private fun hardBlock() {
+        if (!ShizukuShell.hasPermission()) {
+            toast("Connect Shizuku first (steps 1–2 above)")
+            return
+        }
+        val okAll = Blocker.BLOCKED.all { ShizukuShell.disableUser(it) }
+        toast(if (okAll) "WhatsApp disabled at OS level ✓" else "Some packages were not installed")
     }
 
     private fun confirmRemoveProtection() {
         AlertDialog.Builder(this)
             .setTitle("Remove protection?")
-            .setMessage(
-                "This un-suspends WhatsApp, stops the guard and gives up device-owner " +
-                "status. Do this only if you want to uninstall uniShield or stop the block."
-            )
-            .setPositiveButton("Remove") { _, _ -> removeProtection() }
+            .setMessage("Re-enables WhatsApp, turns off the Accessibility blocker and the guard.")
+            .setPositiveButton("Remove") { _, _ ->
+                try {
+                    Blocker.BLOCKED.forEach {
+                        ShizukuShell.enableUser(it)
+                        ShizukuShell.forceStop(it)
+                    }
+                    startService(
+                        Intent(this, GuardService::class.java).setAction(GuardService.ACTION_CLOSE_APP)
+                    )
+                    toast("Protection removed")
+                } catch (_: Throwable) {
+                    toast("Removed")
+                }
+                refresh()
+            }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun removeProtection() {
-        try {
-            if (GuardService.running) stopService(Intent(this, GuardService::class.java))
-            Blocker.setBlocked(this, Blocker.BLOCKED, false)
-            if (dpm.isDeviceOwnerApp(packageName)) {
-                dpm.clearDeviceOwnerApp(packageName)
-            }
-            if (dpm.isAdminActive(admin)) dpm.removeActiveAdmin(admin)
-            toast("Protection removed — you can uninstall uniShield now")
-        } catch (t: Throwable) {
-            toast("Could not clear: ${t.message}")
-        }
-        refresh()
-    }
-
-    private fun applyMode() {
-        Blocker.applyMode(this)
-        refresh()
-    }
-
-    private fun setBlocked(blocked: Boolean) {
-        Blocker.setBlocked(this, Blocker.BLOCKED, blocked)
-    }
-
-    private fun blockedState(): Boolean? = Blocker.blockedState(this)
-
-    private fun hasUsageAccess(): Boolean {
-        return try {
-            val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = if (Build.VERSION.SDK_INT >= 29) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (_: Throwable) { false }
-    }
-
-    private fun notificationEnabled(): Boolean {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return nm.areNotificationsEnabled()
     }
 
     private fun askNotificationPermission() {
@@ -426,9 +330,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ helpers
 
-    private fun prefs() = getSharedPreferences("unishield", MODE_PRIVATE)
-
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -470,51 +372,10 @@ class MainActivity : Activity() {
                 cornerRadius = dp(14).toFloat()
             }
             setOnClickListener { onClick() }
-            val lp = LinearLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
-            )
-            lp.topMargin = dp(10)
-            layoutParams = lp
+            ).apply { topMargin = dp(10) }
         }
-
-    private fun modeButton(label: String, selected: Boolean, onClick: () -> Unit) =
-        Button(this).apply {
-            text = label
-            isAllCaps = false
-            setTextColor(Color.parseColor(if (selected) "#07090C" else textColor))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (selected) accent else cardColor))
-                cornerRadius = dp(14).toFloat()
-            }
-            setOnClickListener { onClick() }
-            val lp = LinearLayout.LayoutParams(0, dp(48), 1f)
-            lp.setMargins(dp(4), dp(8), dp(4), dp(8))
-            layoutParams = lp
-        }
-
-    private fun codeBlock(code: String) = TextView(this).apply {
-        text = code
-        typeface = Typeface.MONOSPACE
-        setTextColor(Color.parseColor("#FFD166"))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        background = GradientDrawable().apply {
-            setColor(Color.parseColor("#0A0D11"))
-            cornerRadius = dp(10).toFloat()
-        }
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-        isClickable = true
-        setOnClickListener {
-            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cb.setPrimaryClip(ClipData.newPlainText("cmd", code))
-            toast("Copied")
-        }
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        lp.topMargin = dp(6)
-        lp.bottomMargin = dp(6)
-        layoutParams = lp
-    }
 
     private fun statusLine(s: String, color: String, sp: Float = 13f, style: Int = Typeface.NORMAL) =
         TextView(this).apply {

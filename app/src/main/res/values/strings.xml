@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">uniShield</string>
+    <string name="accessibility_description">uniShield uses this to notice the moment WhatsApp or WhatsApp Business is opened, so it can show the block screen and close the app. It never reads your messages or any other app.</string>
 </resources>

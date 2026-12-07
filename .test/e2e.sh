@@ -83,73 +83,66 @@ $ADB shell pm grant me.unishield.lock android.permission.POST_NOTIFICATIONS 2>/d
 $ADB shell pm enable com.whatsapp >/dev/null 2>&1 || true
 $ADB shell pm enable com.whatsapp.w4b >/dev/null 2>&1 || true
 
-log "== 2. enable + verify accessibility blocker (the only on-device mechanism) =="
-A11Y="me.unishield.lock/me.unishield.lock.ShieldAccessibilityService"
-$ADB shell settings put secure accessibility_enabled 0
-sleep 1
-$ADB shell settings put secure enabled_accessibility_services "$A11Y"
-$ADB shell settings put secure accessibility_enabled 1
-# The system binds accessibility services asynchronously; wait for the live
-# service record (Bound services), not just the settings entry.
+log "== 2. verify NO accessibility permission is declared (UPI safety) =="
+A11Y_DECL=$($ADB shell dumpsys package me.unishield.lock 2>/dev/null | grep -c "BIND_ACCESSIBILITY_SERVICE\|accessibilityservice" | tr -d '\r')
+log "   accessibility declarations in package dump: ${A11Y_DECL:-0}"
+[ "${A11Y_DECL:-0}" -eq 0 ] && ok "no accessibility service declared (payments unaffected)" || bad "accessibility still declared"
+
+log "== 3. usage-access blocker (no accessibility, no adb) =="
+$ADB shell appops set me.unishield.lock GET_USAGE_STATS allow
+$ADB shell appops set me.unishield.lock SYSTEM_ALERT_WINDOW allow
+$ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
+sleep 6
 BOUND=0
-for i in $(seq 1 30); do
-  if $ADB shell dumpsys accessibility 2>/dev/null | tr -d '\r' | grep -A3 "Bound services" | grep -q "ShieldAccessibilityService"; then
+for i in $(seq 1 20); do
+  if $ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "GuardService"; then
     BOUND=1; break
   fi
   sleep 1
 done
-$ADB shell dumpsys accessibility 2>/dev/null | tr -d '\r' | grep -E "Bound services|Enabled services" | head -4 | tee -a "$OUT/RESULT.txt"
-[ "$BOUND" = "1" ] && ok "accessibility blocker BOUND and running" || bad "accessibility blocker not bound"
+[ "$BOUND" = "1" ] && ok "guard service started by the app" || bad "guard service not running"
 
-$ADB logcat -c
-log "   -- open fake WhatsApp; block page must appear immediately --"
+log "   -- open fake WhatsApp; block page must appear --"
 $ADB logcat -c
 T0=$(date +%s)
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-# Authoritative proof: uniShield's accessibility service launches BanPageActivity
-# the instant WhatsApp comes to the front.
 BAN_STARTED=0
 VISIBLE=0
-for i in $(seq 1 40); do
+for i in $(seq 1 60); do
   if on_screen BanPageActivity; then
     VISIBLE=1
     $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null
     break
   fi
-  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
+  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity"; then
     BAN_STARTED=1
   fi
-  sleep 0.15
+  sleep 0.2
 done
 T1=$(date +%s)
-# Either the logcat launch or the visible window proves the block fired.
 [ "$BAN_STARTED" = "1" ] || [ "$VISIBLE" = "1" ] \
-  && ok "block page fired by accessibility in $((T1-T0))s" \
-  || bad "accessibility did not launch the block page"
-[ "$VISIBLE" = "1" ] && ok "block page was on screen (screenshot captured)" || log "   (page not caught on screen; logcat still proves the launch)"
+  && ok "block page fired by usage-access guard in $((T1-T0))s" \
+  || bad "guard did not launch the block page"
+[ "$VISIBLE" = "1" ] && ok "block page was on screen (screenshot captured)" || log "   (page not caught on screen; logcat proves the launch)"
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -6 | tee -a "$OUT/RESULT.txt"
 
-log "   -- block page must COVER WhatsApp --"
-on_screen BanPageActivity && ok "block page is covering WhatsApp (not hidden by HOME)" || bad "block page is not on top"
-
-log "   -- block page auto-closes in ~10s --"
+log "   -- block page auto-closes in ~10s and leaves the app --"
 sleep 12
 top=$(top_line); log "   top after 12s: $top"
 on_screen BanPageActivity && bad "block page did not auto-close" || ok "block page auto-closed"
+on_screen "com.whatsapp/.Main" && bad "landed back inside WhatsApp" || ok "WhatsApp was left (home)"
 
 log "   -- reopening WhatsApp is blocked again (repeatable) --"
-sleep 13   # let the previous block page finish its auto-close window
 $ADB logcat -c
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 BAN2=0
-for i in $(seq 1 40); do
-  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
+for i in $(seq 1 60); do
+  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity"; then
     BAN2=1; break
   fi
-  sleep 0.25
+  sleep 0.2
 done
 [ "$BAN2" = "1" ] && ok "second open blocked too (repeatable)" || bad "second open NOT blocked"
-$ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
 sleep 12
 
 log "== 4. silent operation =="

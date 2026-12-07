@@ -109,16 +109,24 @@ $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 # Authoritative proof: uniShield's accessibility service launches BanPageActivity
 # the instant WhatsApp comes to the front.
 BAN_STARTED=0
+VISIBLE=0
 for i in $(seq 1 40); do
-  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
-    BAN_STARTED=1; break
+  if on_screen BanPageActivity; then
+    VISIBLE=1
+    $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null
+    break
   fi
-  sleep 0.25
+  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity (has extras)"; then
+    BAN_STARTED=1
+  fi
+  sleep 0.15
 done
 T1=$(date +%s)
-[ "$BAN_STARTED" = "1" ] && ok "block page launched by accessibility in $((T1-T0))s" || bad "accessibility did not launch the block page"
-on_screen BanPageActivity && ok "block page is on screen" || log "   (page already auto-closed by the time of this check)"
-$ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
+# Either the logcat launch or the visible window proves the block fired.
+[ "$BAN_STARTED" = "1" ] || [ "$VISIBLE" = "1" ] \
+  && ok "block page fired by accessibility in $((T1-T0))s" \
+  || bad "accessibility did not launch the block page"
+[ "$VISIBLE" = "1" ] && ok "block page was on screen (screenshot captured)" || log "   (page not caught on screen; logcat still proves the launch)"
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -6 | tee -a "$OUT/RESULT.txt"
 
 log "   -- WhatsApp must be off screen (home pressed) --"

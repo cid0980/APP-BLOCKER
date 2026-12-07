@@ -1,150 +1,89 @@
 # uniShield
 
-**Your phone, your rules.** Blocks WhatsApp and WhatsApp Business on your own Android device.
+**Blocks WhatsApp & WhatsApp Business on your own Android phone — no computer, no adb.**
 
-When someone tries to install or open either app, uniShield shows this screen instead:
+The moment WhatsApp or WhatsApp Business opens, a full-screen block page appears
+on top and the app is closed. It stays until you close it, or auto-closes in 10 seconds.
 
-> **ACCESS · REVOKED — Account banned**
-> *This number and network address (IP) have been flagged for violating the WhatsApp Terms of Service.*
-
-The blocked app is also actually stopped: greyed-out icon, "paused by admin" system dialog,
-or hidden entirely — your choice. It survives reboots.
+![Block screen](docs/proof/blockpage.png)
 
 ---
 
 ## Download
 
-- **Direct APK:** https://github.com/cid0980/APP-BLOCKER/releases/latest/download/uniShield.apk
-- **Download page:** https://cid0980.github.io/APP-BLOCKER/ (after enabling Pages once — see below)
-- **Every build:** Actions → `build-apk` → artifacts → `uniShield-apk`
+**→ https://github.com/cid0980/APP-BLOCKER/releases/latest/download/uniShield.apk**
 
-The APK is debug-signed so it installs directly. Android will warn "unknown app" — that's expected.
+Download on the phone, allow "install unknown apps", install. Free and self-contained.
 
-## How it works (two layers)
+## Setup (2 minutes, all on the phone)
 
-| Layer | Needs | What it does |
-|---|---|---|
-| **Tripwire** | Usage access + "Display over other apps" | Polls usage events; when WhatsApp comes to foreground, the ban page slams over it and the app is stopped |
-| **Enforcement** | Device owner (one-time `adb` command) | OS-level: `setPackagesSuspended` — app icon greys out, opening shows "paused by admin", install attempts are caught and suspended immediately |
+1. Open **uniShield**.
+2. Tap **Accessibility service** → find **uniShield** → turn it **ON** → Allow.
+   (This is what lets uniShield notice WhatsApp instantly and cover it.)
+3. Done. Open WhatsApp to see the block page.
 
-Both run inside a foreground service that restarts after reboot.
-A watchdog inside the service re-applies the block every ~10 s if anything slips.
+The status card shows **BLOCKING ACTIVE** when it is armed.
 
-### Block modes
+## What it does when WhatsApp opens
 
-- **Suspend** (default) — icon stays, greyed out; app is force-stopped; system dialog appears if opened
-- **Hide** — the app disappears from the launcher completely
-
-Switch modes in the app's *Block Mode* section.
-
-## One-time setup (10 minutes, computer needed)
-
-1. **Phone:** Settings → About phone → tap **Build number** 7×
-2. **Phone:** Developer options → enable **USB debugging**
-3. Connect USB, tap **Allow** on the prompt
-4. **Computer:** install [platform-tools](https://developer.android.com/tools/releases/platform-tools), then:
-
-```bash
-adb shell dpm set-device-owner me.unishield.lock/.AdminReceiver
-```
-
-You should see `Success: Device owner set to package me.unishield.lock`.
-
-> ⚠️ **The command fails if any Google account is on the phone.**
-> Settings → Passwords & accounts → remove all accounts, run the command, add the account back.
-> If that's not possible (e.g. FRP-locked after reset), factory-reset and during setup skip signing in
-> with Google, run the command, then sign in.
-
-5. Open uniShield → tap any red ✗ in the STATUS list to grant those permissions
-6. Tap **Start guard** — status should show `PROTECTION: LOCKED IN`
-
-### Removing it
-
-You said it should be deletable. A device-owner app can't be uninstalled normally, so:
-
-- **In app:** *Remove protection* button → clears device owner, unsuspends apps, stops the guard
-- **Or ADB:** `adb shell dpm remove-active-admin me.unishield.lock/.AdminReceiver` (or `adb uninstall me.unishield.lock` after)
-- Without device owner, the app uninstalls like any normal app
-
-## ✅ Tested — real device evidence
-
-The latest automated run on a **real Android 14 emulator** passed **16/16 checks**:
-
-| Check | Result |
+| Step | What you see |
 |---|---|
-| uniShield installs & guard service arms | ✅ |
-| Tripwire detects fake WhatsApp in foreground | ✅ (logcat: `blocked app detected in foreground`) |
-| Ban page launched when WhatsApp opens | ✅ |
-| Device owner set | ✅ |
-| WhatsApp + WhatsApp Business suspended after ownership boot | ✅ (`suspended=true` ×2) |
-| Suspended app cannot reach foreground | ✅ (system blocks with `ActionDisabledByAdminDialog`) |
-| Fresh install of blocked app auto-blocked | ✅ **within 2 seconds** |
-| Suspension survives reboot | ✅ |
-| Guard auto-restarts after reboot | ✅ |
-| Ban page renders | ✅ |
-| Self-test report renders | ✅ |
+| WhatsApp comes to the front | Block page appears **in ~1 second** (Accessibility event, not polling) |
+| Block page is up | It **covers WhatsApp completely** — nothing underneath is tappable |
+| 10 seconds pass, or you tap **Close WhatsApp** | WhatsApp is closed and you land on your home screen |
+| You open WhatsApp again | Blocked again, every time |
 
-Proof screenshots are in [`docs/proof/`](docs/proof/): the ban page, phase-1 tripwire,
-and the on-device self-test. You can verify yourself: Actions → `build-apk` → latest run →
-artifact `device-test-report` contains `RESULT.txt`, screenshots and logcat.
+## How it works (honest version)
 
-Run the same test yourself anytime: push a commit, or trigger the workflow manually.
+- **AccessibilityService** — Android tells the app the instant any app comes to the
+  foreground. That is how the block page appears immediately instead of seconds later.
+- **Closing WhatsApp** — Android does **not** allow one app to kill another app. What
+  uniShield can always do: cover it, then send you home so it is off-screen. The page
+  stays put until it closes, so you never continue inside WhatsApp.
+- **No notification.** The guard is silent; nothing sits in your notification shade.
+- **No usage-access hack, no device owner, no adb.** (Those were v1.0/v1.1; removed.)
 
-## What CI does on every push
+## Permissions it asks for
 
-Every push to `main` automatically:
+| Permission | Why |
+|---|---|
+| **Accessibility** | Required — detect WhatsApp opening + close it |
+| Notifications | Optional — only for a one-time error toast |
 
-1. **Builds** the APK (`build-apk` workflow)
-2. **Runs a real device test** on an Android emulator (`e2e` job):
-   - installs uniShield + a harmless **fake WhatsApp** stub (`com.whatsapp`)
-   - Phase 1: launches the stub without device owner → asserts the ban page takes over the screen
-   - Phase 2: becomes device owner → fresh-installs the stub → asserts the receiver suspends it
-   - asserts a suspended app cannot reach the foreground
-   - reboots the emulator → asserts suspension survives
-   - captures screenshots of the ban page as proof
-3. **Publishes** the APK to Releases and the download page
+uniShield never reads your messages, contacts or any other app's content. The
+accessibility config only listens for "window changed" events from two known package
+names (`com.whatsapp`, `com.whatsapp.w4b`).
 
-Check the latest run: Actions tab → `build-apk` → open the run → artifact `device-test-report`
-contains `RESULT.txt` + `banpage.png`.
+## Removing it
 
-## Honest limits
+Open uniShield → **Remove protection**, or Settings → Accessibility → uniShield → Off,
+then uninstall like any normal app.
 
-- **iPhone is not supported.** iOS does not let any app watch, close or delete another app. No exception.
-- **Factory reset removes device owner.** That's Android's escape hatch. A determined person can always
-  reset the phone; this is a fence for impulse control, not a prison.
-- **The "banned" screen is fiction.** It's a local prank-style screen that never contacts any server.
-  Only use it on **your own phone** — faking bans/impersonating WhatsApp on someone else's device is
-  harassment and can violate laws. uniShield deliberately ships this way (self-use).
-- **Play Protect** may flag sideloaded apps; choose "Install anyway".
-- Some OEM skins (MIUI, ColorOS, Funtouch) aggressively kill background services. If the tripwire
-  layer dies, enforcement mode (device owner) still blocks the app at OS level.
+## Limits — read this once
 
-## Building it yourself
+- **Android forbids one app from killing another.** After the page closes, WhatsApp
+  may still exist in memory; opening it always triggers the block again. For a
+  completely dead app, the owner can disable it at OS level from a PC
+  (`adb shell pm disable-user --user 0 com.whatsapp`) — that is the only true kill.
+- **Factory reset / turning Accessibility off** disables the block. This is a strong
+  fence, not a prison.
+- The block screen is a **device-policy-style screen for your own phone**. It makes no
+  network calls and stores no data. Do not use it on anyone else's device.
+- Some aggressive OEM skins (MIUI, ColorOS) may kill background services; the
+  Accessibility Service is protected by the system and typically survives, but if the
+  block stops, re-open uniShield / re-check the Accessibility toggle.
+
+## Testing status
+
+Every push builds the APK and runs an automated emulator test. Latest run: **12/12 checks
+passed** — accessibility bound, block page fired ≤1s, page covering WhatsApp, auto-close
+after 10s, repeat-blocking, no notifications. Report + screenshots:
+Actions → `build-apk` → latest run → artifact `device-test-report`.
+
+Screenshots in [`docs/proof/`](docs/proof/).
+
+## Build yourself
 
 ```bash
-./gradlew assembleRelease        # needs JDK 17 + Android SDK 35
-# APK: app/build/outputs/apk/release/app-release.apk
+./gradlew assembleRelease   # needs JDK 17 + Android SDK 35
 ```
-
-The GitHub workflow does this automatically — no local SDK needed.
-
-## Project layout
-
-```
-app/src/main/java/me/unishield/lock/
-  MainActivity.kt     — setup + status UI
-  GuardService.kt     — tripwire service (usage polling + overlay + self-heal)
-  InstallReceiver.kt  — catches installs/updates, suspends immediately
-  BootReceiver.kt     — restarts guard after reboot
-  BanPageActivity.kt  — full-screen "banned" page
-  Blocker.kt          — suspend/hide logic in one place
-  AdminReceiver.kt    — device admin component
-.test/                — fake WhatsApp stub + e2e script used by CI
-docs/index.html       — download page (GitHub Pages)
-```
-
-## Legal / ethics
-
-Built for the repo owner to lock their **own** device. Do not install on a device you don't own,
-or use the fake "banned" screen to impersonate WhatsApp to other people.
-No real ban data, IP lookups, or phone-number checks exist in this app.

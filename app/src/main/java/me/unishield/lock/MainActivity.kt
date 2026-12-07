@@ -87,6 +87,17 @@ class MainActivity : Activity() {
 
         // ---- actions
         root.addView(sectionLabel("TEST"))
+        root.addView(actionButton("Test block now (real overlay)", cardColor, accent) {
+            if (!GuardService.running) {
+                startService(Intent(this, GuardService::class.java))
+                toast("Guard started — trying again in a moment")
+                window.decorView.postDelayed({
+                    sendBroadcast(Intent(GuardService.ACTION_TEST_BAN).setPackage(packageName))
+                }, 800)
+            } else {
+                sendBroadcast(Intent(GuardService.ACTION_TEST_BAN).setPackage(packageName))
+            }
+        })
         root.addView(actionButton("Preview block screen", cardColor, textColor) {
             startActivity(Intent(this, BanPageActivity::class.java))
         })

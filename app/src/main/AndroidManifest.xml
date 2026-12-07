@@ -9,6 +9,9 @@
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"
         tools:ignore="ProtectedPermissions" />
+    <!-- keeps the detector alive on OEM ROMs; IMPORTANCE_MIN channel = no banner -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <queries>
         <package android:name="com.whatsapp" />
@@ -44,10 +47,14 @@
             android:exported="true"
             android:theme="@style/BanTheme" />
 
-        <!-- silent helper; started by the accessibility service, no notification -->
         <service
             android:name=".GuardService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Blocks a user-selected app from being used by watching the system usage log and showing a block screen." />
+        </service>
 
 
 

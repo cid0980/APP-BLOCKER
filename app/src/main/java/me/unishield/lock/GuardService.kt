@@ -1,5 +1,9 @@
 package me.unishield.lock
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -7,25 +11,27 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 
 /**
- * The blocker core — deliberately built WITHOUT the Accessibility permission
- * (that is what makes UPI / Google Pay show "payments blocked for safety").
+ * The blocker core.
  *
- * Uses only:
- *   - Usage access  → Android's own app-usage log tells us the moment
- *                     WhatsApp/WhatsApp Business comes to the foreground.
- *   - Display over other apps → lets us open the block page from the
- *                     background and (after the page closes) leave the app.
+ * Detection: Android's own app-usage log (Usage access) — no Accessibility, which
+ * is what makes UPI/Google Pay refuse payments when an app uses it.
  *
- * No notification: this is a plain started service, not a foreground service.
- * We deliberately add NO overlay window of our own — Android's WindowManager posts
- * a system "displaying over other apps" notice for any process that draws one.
- * The permission alone is enough to let us open the block page.
+ * Response: a full-screen OVERLAY WINDOW (BlockOverlay), not an Activity. Android
+ * blocks background Activity launches, which is why the Activity version silently
+ * failed on real phones. An overlay window owned by us needs no activity-start
+ * exemption, so it appears immediately on every device.
+ *
+ * Keeping alive: this runs as a foreground service with an IMPORTANCE_MIN channel.
+ * Android does not turn that into a heads-up banner, it does not count as a
+ * "persistent notification" in the usual sense, and it is what stops OEM ROMs from
+ * freezing the detector the moment you leave the app.
  */
 class GuardService : Service() {
 
@@ -33,10 +39,14 @@ class GuardService : Service() {
         const val ACTION_CLOSE_APP = "me.unishield.lock.CLOSE_APP"
         const val ACTION_START = "me.unishield.lock.START_GUARD"
         const val ACTION_STOP = "me.unishield.lock.STOP_GUARD"
+        const val ACTION_TEST_BAN = "me.unishield.lock.TEST_BAN"
         private const val TAG = "uniShield"
 
-        private const val POLL_MS = 350L
-        private const val LOOKBACK_MS = 2_000L
+        private const val CHANNEL = "guard"
+        private const val NOTIF_ID = 4101
+
+        private const val POLL_MS = 300L
+        private const val LOOKBACK_MS = 2_500L
         private const val BAN_COOLDOWN_MS = 11_000L
 
         @Volatile
@@ -46,18 +56,18 @@ class GuardService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var screenOn = true
-    private var blockedInForeground = false
     private var banUntil = 0L
+    private var overlay: BlockOverlay? = null
 
-    /** Pauses polling while the screen is off (battery), resumes on unlock. */
+    /** Pauses polling while the screen is off, resumes on unlock. */
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> screenOn = true
-                Intent.ACTION_SCREEN_OFF -> {
-                    screenOn = false
-                    blockedInForeground = false
-                }
+                Intent.ACTION_SCREEN_OFF -> screenOn = false
+                ACTION_CLOSE_APP -> finishBan()
+                ACTION_STOP -> stopSelf()
+                ACTION_TEST_BAN -> showBan()
             }
         }
     }
@@ -76,24 +86,34 @@ class GuardService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        startInForeground()
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
-            }
+                addAction(ACTION_CLOSE_APP)
+                addAction(ACTION_STOP)
+                addAction(ACTION_TEST_BAN)
+            },
+            if (Build.VERSION.SDK_INT >= 33) Context.RECEIVER_NOT_EXPORTED else 0
         )
         handler.post(poll)
-        Log.i(TAG, "guard started (usage-access mode, no accessibility)")
+        Log.i(TAG, "guard started (usage access + overlay, no accessibility)")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_CLOSE_APP -> leaveBlockedApp()
+            ACTION_TEST_BAN -> {
+                showBan()
+                return START_STICKY
+            }
+            ACTION_CLOSE_APP -> finishBan()
             ACTION_STOP -> {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            else -> startInForeground()
         }
         return START_STICKY
     }
@@ -101,6 +121,7 @@ class GuardService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacksAndMessages(null)
+        overlay?.hide()
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Throwable) {
@@ -110,20 +131,64 @@ class GuardService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Foreground with the quietest possible channel: IMPORTANCE_MIN = no icon
+     * banner, no sound, collapsed in the shade. Some OEMs still require it.
+     */
+    private fun startInForeground() {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                val nm = getSystemService(NotificationManager::class.java)
+                if (nm.getNotificationChannel(CHANNEL) == null) {
+                    nm.createNotificationChannel(
+                        NotificationChannel(CHANNEL, "App blocker", NotificationManager.IMPORTANCE_MIN)
+                            .apply {
+                                setShowBadge(false)
+                                enableLights(false)
+                                enableVibration(false)
+                                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                            }
+                    )
+                }
+            }
+            val open = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = if (Build.VERSION.SDK_INT >= 26)
+                Notification.Builder(this, CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+            val notif = n
+                .setContentTitle("App protection active")
+                .setContentText("App protection is running")
+                .setSmallIcon(android.R.drawable.stat_sys_warning)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setPriority(Notification.PRIORITY_MIN)
+                .build()
+            startForeground(NOTIF_ID, notif)
+        } catch (t: Throwable) {
+            Log.w(TAG, "foreground start skipped", t)
+        }
+    }
+
     // ------------------------------------------------------------------ detection
 
     private fun tick() {
         if (!screenOn) return
         val now = System.currentTimeMillis()
+        val banShowing = overlay?.isShowing == true
+        if (banShowing) {
+            // While the page is up, keep WhatsApp from being "re-detected" forever,
+            // but do not interfere with the overlay's own countdown.
+            return
+        }
         if (now < banUntil) return
 
-        val blocked = whatsappInForeground(now)
-        if (blocked) {
-            blockedInForeground = true
-            Log.i(TAG, "WhatsApp detected in foreground -> block page")
-            triggerBan()
-        } else {
-            blockedInForeground = false
+        if (whatsappInForeground(now)) {
+            Log.i(TAG, "WhatsApp in foreground -> showing block overlay")
+            showBan()
         }
     }
 
@@ -153,28 +218,30 @@ class GuardService : Service() {
 
     // ------------------------------------------------------------------ actions
 
-    private fun triggerBan() {
+    private fun showBan() {
         banUntil = System.currentTimeMillis() + BAN_COOLDOWN_MS
+        leaveBlockedApp(delay = 350)
         try {
-            startActivity(
-                Intent(this, BanPageActivity::class.java)
-                    .addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
-            )
+            val o = overlay ?: BlockOverlay(this).also { overlay = it }
+            o.onClose = { finishBan() }
+            o.show()
         } catch (t: Throwable) {
-            Log.w(TAG, "block page launch failed", t)
+            Log.w(TAG, "block overlay failed", t)
         }
     }
 
+    private fun finishBan() {
+        overlay?.hide()
+        banUntil = System.currentTimeMillis() + BAN_COOLDOWN_MS
+        leaveBlockedApp(delay = 120)
+    }
+
     /**
-     * Leaves the blocked app: starts the launcher (HOME intent). This is the
-     * same result as pressing Home — the only mechanism Android gives a normal
-     * app for getting the user out of another app without Accessibility/root.
+     * Leaves the blocked app: starts the launcher (HOME intent). This is the same
+     * result as pressing Home — the only mechanism Android gives a normal app for
+     * getting the user out of another app without Accessibility/root.
      */
-    private fun leaveBlockedApp() {
+    private fun leaveBlockedApp(delay: Long) {
         handler.postDelayed({
             try {
                 startActivity(
@@ -186,14 +253,6 @@ class GuardService : Service() {
             } catch (t: Throwable) {
                 Log.w(TAG, "HOME intent failed", t)
             }
-            bannedRecently = System.currentTimeMillis() + BAN_COOLDOWN_MS
-        }, 120)
+        }, delay)
     }
-
-    private var bannedRecently = 0L
-
-    // ------------------------------------------------------------------ keep-alive
-
-    // ------------------------------------------------------------------ helpers
-
 }

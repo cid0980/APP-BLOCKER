@@ -3,7 +3,6 @@ package me.unishield.lock
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 
 /**
@@ -26,11 +25,7 @@ class GuardControlReceiver : BroadcastReceiver() {
         when (intent.action) {
             "me.unishield.lock.START_GUARD" -> {
                 try {
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        app.startForegroundService(Intent(app, GuardService::class.java))
-                    } else {
-                        app.startService(Intent(app, GuardService::class.java))
-                    }
+                    app.startService(Intent(app, GuardService::class.java))
                     Log.i("uniShield", "guard armed via broadcast")
                 } catch (t: Throwable) {
                     Log.w("uniShield", "arm failed", t)

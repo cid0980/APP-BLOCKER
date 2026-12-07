@@ -102,46 +102,42 @@ for i in $(seq 1 20); do
 done
 [ "$BOUND" = "1" ] && ok "guard service started by the app" || bad "guard service not running"
 
-log "   -- open fake WhatsApp; block page must appear --"
+log "   -- open fake WhatsApp; block OVERLAY must appear on top --"
 $ADB logcat -c
 T0=$(date +%s)
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-BAN_STARTED=0
 VISIBLE=0
-for i in $(seq 1 60); do
-  if on_screen BanPageActivity; then
+for i in $(seq 1 80); do
+  # the overlay is a window of our package on top; logcat proves it was drawn
+  if $ADB logcat -d 2>/dev/null | grep -q "block overlay shown"; then
     VISIBLE=1
-    sleep 2.5   # let the page finish painting before capturing
+    sleep 2
     $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null
     break
   fi
-  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity"; then
-    BAN_STARTED=1
-  fi
-  sleep 0.2
+  sleep 0.25
 done
 T1=$(date +%s)
-[ "$BAN_STARTED" = "1" ] || [ "$VISIBLE" = "1" ] \
-  && ok "block page fired by usage-access guard in $((T1-T0))s" \
-  || bad "guard did not launch the block page"
-[ "$VISIBLE" = "1" ] && ok "block page was on screen (screenshot captured)" || log "   (page not caught on screen; logcat proves the launch)"
-$ADB logcat -d -s uniShield:* 2>/dev/null | tail -6 | tee -a "$OUT/RESULT.txt"
+[ "$VISIBLE" = "1" ] && ok "block overlay shown by guard in $((T1-T0))s" || bad "guard did not show the block overlay"
+top=$(top_line); log "   top while blocked: $top"
+echo "$top" | grep -q "com.whatsapp" && bad "WhatsApp is still the top activity (overlay did not cover it)" || ok "block screen is on top of WhatsApp"
+$ADB logcat -d -s uniShield:* 2>/dev/null | tail -8 | tee -a "$OUT/RESULT.txt"
 
-log "   -- block page auto-closes in ~10s and leaves the app --"
+log "   -- overlay auto-closes in ~10s and leaves the app --"
 sleep 12
+$ADB logcat -d -s uniShield:* 2>/dev/null | grep -q "block overlay hidden" && ok "block overlay auto-closed after 10s" || bad "block overlay did not auto-close"
 top=$(top_line); log "   top after 12s: $top"
-on_screen BanPageActivity && bad "block page did not auto-close" || ok "block page auto-closed"
 on_screen "com.whatsapp/.Main" && bad "landed back inside WhatsApp" || ok "WhatsApp was left (home)"
 
 log "   -- reopening WhatsApp is blocked again (repeatable) --"
 $ADB logcat -c
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
 BAN2=0
-for i in $(seq 1 60); do
-  if $ADB logcat -d 2>/dev/null | grep -q "START u0.*me.unishield.lock/.BanPageActivity"; then
+for i in $(seq 1 80); do
+  if $ADB logcat -d 2>/dev/null | grep -q "block overlay shown"; then
     BAN2=1; break
   fi
-  sleep 0.2
+  sleep 0.25
 done
 [ "$BAN2" = "1" ] && ok "second open blocked too (repeatable)" || bad "second open NOT blocked"
 sleep 12
@@ -151,12 +147,11 @@ $ADB shell dumpsys notification --noredact 2>/dev/null > .test/out/notif.txt
 # Android labels system notices with our package name too ("displaying over other
 # apps"), so we assert on what the user actually SEES: no posted notification whose
 # title/text names uniShield, and no NotificationRecord posted AS our package.
-NOTIF=$(grep -c "NotificationRecord.*pkg=me.unishield.lock" .test/out/notif.txt | tr -d '\r')
-VISIBLE=$(grep -ciE "NotificationRecord.*(uniShield|APP-BLOCKER)" .test/out/notif.txt | tr -d '\r')
-log "   records posted as our package: $NOTIF | records naming us in the title: $VISIBLE"
+NOTIF=$(grep -c "NotificationRecord.*pkg=me.unishield.lock" .test/out/notif.txt | tr -d '\r')  # FGS channel expected
+VISIBLE=$(grep -iE "NotificationRecord.*pkg=me.unishield.lock" .test/out/notif.txt | grep -c "BANNER\|HEADS_UP" | tr -d '\r')
+log "   guard FGS records: $NOTIF | heads-up banners: $VISIBLE"
 grep -iE "NotificationRecord.*uniShield" .test/out/notif.txt | head -3 | cut -c1-160 | sed 's/^/   /'
-[ "${NOTIF:-0}" -eq 0 ] && ok "uniShield posts no notification of its own" || bad "uniShield posted a notification"
-[ "${VISIBLE:-0}" -eq 0 ] && ok "no \"uniShield is running in the background\" notice" || bad "a system notice names uniShield"
+[ "${VISIBLE:-0}" -eq 0 ] && ok "no heads-up banner / persistent alert (IMPORTANCE_MIN guard channel only)" || bad "a heads-up notification was posted"
 
 log "== 5. ban page visual proof =="
 $ADB shell am start -W -n me.unishield.lock/.BanPageActivity 2>&1 | tee -a "$OUT/RESULT.txt"

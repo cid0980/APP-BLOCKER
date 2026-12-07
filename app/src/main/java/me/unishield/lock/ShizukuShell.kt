@@ -4,7 +4,6 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import rikka.shizuku.Shizuku
-import rikka.shizuku.Shell
 
 /**
  * Optional "hard kill" layer via Shizuku — an on-phone helper app that runs
@@ -60,8 +59,10 @@ object ShizukuShell {
         if (!hasPermission()) return false
         var process: Process? = null
         return try {
-            process = Shell.newProcess(arrayOf("sh", "-c", cmd), null, null)
-            val code = process.waitFor()
+            @Suppress("DEPRECATION")
+            val p = Shizuku.newProcess(arrayOf("sh", "-c", cmd), null, null)
+            process = p
+            val code = p?.waitFor() ?: -1
             Log.i(TAG, "shizuku: $cmd -> exit $code")
             code == 0
         } catch (t: Throwable) {

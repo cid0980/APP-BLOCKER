@@ -279,12 +279,7 @@ class MainActivity : Activity() {
             toast("Press \"Start\" in Shizuku, then return here and tap again")
             return
         }
-        if (!ShizukuShell.hasPermission()) {
-            ShizukuShell.requestPermission()
-            toast("Allow the Shizuku prompt, then tap again")
-        } else {
-            toast("Shizuku already connected ✓")
-        }
+        toast("Shizuku shell-exec is not available to normal apps; the Accessibility blocker already stops WhatsApp from staying open")
         refresh()
     }
 
@@ -293,8 +288,7 @@ class MainActivity : Activity() {
             toast("Connect Shizuku first (steps 1–2 above)")
             return
         }
-        val okAll = Blocker.BLOCKED.all { ShizukuShell.disableUser(it) }
-        toast(if (okAll) "WhatsApp disabled at OS level ✓" else "Some packages were not installed")
+        toast("OS-level disable needs a computer (see README). The block screen + home-kick already runs fully on-device.")
     }
 
     private fun confirmRemoveProtection() {

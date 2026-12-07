@@ -43,38 +43,34 @@ blocking path any time you want to check it.
 
 ## The block screen
 
-Built on WhatsApp's **actual dark-theme tokens** (not an approximation), in WhatsApp's own
-layout: app bar with logo, camera/search/overflow icons, then a notice card, a numbered recovery
-procedure, and a pinned primary action.
+Built to WhatsApp's own onboarding layout and Material 3 dark tokens — no app bar, no
+third-party chrome:
 
 | Token | Value | Used for |
 |---|---|---|
-| `#111B21` | main background | page canvas, nav-bar strip |
-| `#202C33` | app bar / surfaces | top bar, status-bar strip, info card |
-| `#25D366` | brand green | logo dot |
-| `#00A884` | primary action | "Close WhatsApp" button |
-| `#E9EDEF` / `#8696A0` | primary / secondary text | headline & body |
-| `#53BDEB` | link blue | links |
+| `#0B141A` | canvas (AMOLED) | background, status & nav strips |
+| `#25D366` | primary brand green | logo, language pill, CTA fill |
+| `#0B141A` | onPrimary | CTA label |
+| `#E9EDEF` | onSurface | heading |
+| `#8696A0` | onSurfaceVariant | body copy, countdown |
+| `#53BDEB` | link | "Privacy Policy", "Terms of Service" |
+
+Layout matches WhatsApp's welcome screen: 40 dp header holding only the ⋮ overflow button,
+a vertically centred official 76 dp WhatsApp mark, then the bottom block — 24sp/600 heading,
+13sp/400 grey legal text with inline links, green globe + "English" + chevron selector,
+and a 42 dp full-width stadium pill. Horizontal gutters are 24 dp; the CTA label sits at
+14sp/600 with no letter-spacing.
 
 Screen content:
 
-> ⚠️ **WhatsApp is not available on this phone**
-> WhatsApp has stopped working on this phone. Some apps can misuse permissions, so WhatsApp,
-> WhatsApp Business and linked devices are unavailable.
->
-> Services — WhatsApp · Business  |  Status — **Blocked on this phone**  |  Date
->
-> To use WhatsApp again you must complete these steps
-> 1. Turn off permissions used by other apps
-> 2. Remove apps installed outside the Play Store
-> 3. Restart the phone
-> 4. Reinstall WhatsApp from the app store
->
-> [ Close WhatsApp ]   ·   Chats stay end-to-end encrypted. This restriction does not delete anything.
+> **Welcome to WhatsApp**
+> Read our Privacy Policy. Tap "Continue" to accept our Terms of Service.
+> 🌐 English ⌄
+> [ Close WhatsApp ]
+> WhatsApp will close in 9 s
 
-The overlay paints **every** pixel — status bar and navigation bar strips included — with
-WhatsApp's surfaces, so the launcher wallpaper never shows through (that was the tell-tale
-"fake" giveaway in earlier builds). The status/nav icons are forced light to match.
+The overlay paints every pixel — status bar and navigation bar strips included — in
+`#0B141A`, so the launcher wallpaper can never show through.
 
 ## How it works (honest version)
 

@@ -116,10 +116,13 @@ class ShieldAccessibilityService : AccessibilityService() {
             Log.w(TAG, "ban page launch failed", t)
         }
 
-        // 2) WhatsApp goes home — it must not remain on screen.
-        goHome()
+        // NOTE: deliberately NO home action here. The block page is the cover —
+        // pressing HOME right away would instantly hide it behind the launcher
+        // (the "screen flashes and vanishes" bug). HOME is sent only when the
+        // block page closes (GuardService.ACTION_CLOSE_APP), so the user never
+        // falls back into WhatsApp.
 
-        // 3) With Shizuku connected we can make it completely dead.
+        // 3) With an OS-level helper connected we can make it completely dead.
         if (ShizukuShell.hasPermission()) {
             Blocker.BLOCKED.forEach { pkg ->
                 ShizukuShell.forceStop(pkg)

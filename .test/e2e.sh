@@ -129,9 +129,8 @@ T1=$(date +%s)
 [ "$VISIBLE" = "1" ] && ok "block page was on screen (screenshot captured)" || log "   (page not caught on screen; logcat still proves the launch)"
 $ADB logcat -d -s uniShield:* 2>/dev/null | tail -6 | tee -a "$OUT/RESULT.txt"
 
-log "   -- WhatsApp must be off screen (home pressed) --"
-sleep 2
-on_screen "com.whatsapp/.Main" && bad "WhatsApp still in foreground" || ok "WhatsApp is not in the foreground"
+log "   -- block page must COVER WhatsApp --"
+on_screen BanPageActivity && ok "block page is covering WhatsApp (not hidden by HOME)" || bad "block page is not on top"
 
 log "   -- block page auto-closes in ~10s --"
 sleep 12

@@ -147,10 +147,11 @@ sleep 12
 
 log "== 4. silent operation =="
 $ADB shell dumpsys notification --noredact 2>/dev/null > .test/out/notif.txt
-# A real posted notification appears as "NotificationRecord(... pkg=me.unishield.lock ...)".
-NOTIF=$(grep -c "NotificationRecord.*me.unishield.lock" .test/out/notif.txt | tr -d '\r')
-grep -n "NotificationRecord" .test/out/notif.txt | head -5 | sed 's/^/   /'
+# A posted notification has pkg=me.unishield.lock with a NotificationRecord nearby;
+# permission/callback history also mentions our package but is NOT a posted notification.
+NOTIF=$(awk '/^ *NotificationRecord/{r=$0; getline n; if (r ~ /me.unishield.lock/ || n ~ /pkg=me.unishield.lock/) c++} END{print c+0}' .test/out/notif.txt)
 log "   posted NotificationRecords owned by uniShield: $NOTIF"
+awk '/^ *NotificationRecord/{show=3} show>0{print "   " $0; show--}' .test/out/notif.txt | head -12
 [ "${NOTIF:-0}" -eq 0 ] && ok "no notification posted by uniShield" || bad "uniShield posted a notification"
 
 log "== 5. ban page visual proof =="

@@ -1,8 +1,6 @@
 package me.unishield.lock
 
 import android.app.Activity
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -93,12 +91,20 @@ class BanPageActivity : Activity() {
         dismissAndCloseApp()
     }
 
-    /** Closes this page AND force-stops the blocked app so it can't stay behind. */
+    /**
+     * Closes this page. In device-owner mode the blocked app is already
+     * force-stopped by suspension (Android stops a suspended package), so the
+     * app cannot be "left running" behind this screen.
+     */
     private fun dismissAndCloseApp() {
         if (finished) return
         finished = true
 
-        forceStopBlockedApps()
+        // Re-assert the block (public API; suspending a running app stops it).
+        try {
+            if (Blocker.isDeviceOwner(this)) Blocker.applyMode(this)
+        } catch (_: Throwable) {
+        }
 
         try {
             startActivity(
@@ -109,24 +115,6 @@ class BanPageActivity : Activity() {
         } catch (_: Throwable) {
         }
         finish()
-    }
-
-    /** Device-owner apps may force-stop other packages. Stops WhatsApp cold. */
-    private fun forceStopBlockedApps() {
-        try {
-            val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-            if (!dpm.isDeviceOwnerApp(packageName)) return
-            val owner = ComponentName(this, AdminReceiver::class.java)
-            Blocker.BLOCKED.forEach { pkg ->
-                try {
-                    dpm.forceStopPackage(owner, pkg)
-                } catch (t: Throwable) {
-                    android.util.Log.w("uniShield", "forceStop $pkg failed: ${t.message}")
-                }
-            }
-        } catch (t: Throwable) {
-            android.util.Log.w("uniShield", "forceStop unavailable", t)
-        }
     }
 
     private fun buildPage(): View {

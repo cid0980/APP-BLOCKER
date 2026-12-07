@@ -182,29 +182,10 @@ class GuardService : Service() {
             Log.w(TAG, "ban page launch failed", t)
         }
 
-        // 2) Kill the app right away if we can, so it isn't sitting behind the page.
-        forceStopBlocked(app)
-
-        // 3) Device-owner block: suspend (force-stop + greyed icon) or hide, per mode.
+        // 2) Device-owner block: suspend (Android force-stops a suspended app) or hide.
         Blocker.applyMode(app)
         lastUsageCheck = 0
         blockedInForeground = false
-    }
-
-    /** Device-owner only: stop WhatsApp immediately. */
-    private fun forceStopBlocked(app: android.content.Context) {
-        try {
-            val dpm = getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager
-            if (!dpm.isDeviceOwnerApp(packageName)) return
-            val admin = android.content.ComponentName(this, AdminReceiver::class.java)
-            Blocker.BLOCKED.forEach { pkg ->
-                try {
-                    dpm.forceStopPackage(admin, pkg)
-                } catch (_: Throwable) {
-                }
-            }
-        } catch (_: Throwable) {
-        }
     }
 
     // ------------------------------------------------------------------ overlay
@@ -276,7 +257,6 @@ class GuardService : Service() {
             .setContentText("Guard running")
             .setContentIntent(pi)
             .setOngoing(false)      // user can dismiss
-            .setSilent(true)
             .setOnlyAlertOnce(true)
             .build()
     }

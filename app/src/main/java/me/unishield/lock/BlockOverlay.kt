@@ -157,6 +157,9 @@ class BlockOverlay(private val context: Context) {
             setBackgroundColor(colBg)
             isClickable = true          // swallow every touch: nothing underneath
             isFocusable = true
+            // Overlay windows span the full screen including the status bar, so pad
+            // by the inset height — otherwise the app bar collides with the clock.
+            setPadding(0, statusBarHeight(), 0, navigationBarHeight())
         }
 
         // --- WhatsApp top bar (green bar, search / overflow as in the real app)
@@ -179,6 +182,12 @@ class BlockOverlay(private val context: Context) {
                     layoutParams = LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
                     )
+                })
+                addView(android.widget.ImageView(context).apply {
+                    setImageResource(R.drawable.warn_triangle)
+                    layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                        rightMargin = dp(6)
+                    }
                 })
                 addView(glyph("⌕", 20f))
                 addView(glyph("⋮", 20f))
@@ -362,4 +371,19 @@ class BlockOverlay(private val context: Context) {
         }
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
+
+    /** Height of the status bar, read from the system resources (no AndroidX needed). */
+    private fun statusBarHeight(): Int = try {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) context.resources.getDimensionPixelSize(id) else dp(24)
+    } catch (_: Throwable) {
+        dp(24)
+    }
+
+    private fun navigationBarHeight(): Int = try {
+        val id = context.resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        if (id > 0) context.resources.getDimensionPixelSize(id) else 0
+    } catch (_: Throwable) {
+        0
+    }
 }

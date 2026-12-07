@@ -166,10 +166,11 @@ class BlockOverlay(private val context: Context) {
     // ------------------------------------------------------------------ UI
 
     private fun build(): View {
-        // WhatsApp Android welcome screen (Material 3 dark), NO app bar:
-        // 24dp gutters, centred 76dp line-art mark, 24sp/600 heading,
-        // 13sp/400 grey body with inline links, language select row,
-        // 42dp full-width stadium pill in #25D366 with dark label.
+        // Mirrors WhatsApp's onboarding screen structure:
+        //   header (40dp, only the ⋮ button)
+        //   logo container (flex, 76dp WhatsApp mark, vertically centred)
+        //   bottom section (heading, legal text, green language pill, 42dp CTA)
+        // 24dp horizontal gutters, 36dp bottom padding, NO app bar.
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colBg)
@@ -177,7 +178,7 @@ class BlockOverlay(private val context: Context) {
             isFocusable = true
         }
 
-        // status-bar strip: plain canvas colour (icons forced light below)
+        // status-bar strip: plain canvas colour (icons forced light)
         root.addView(View(context).apply {
             setBackgroundColor(colBg)
             layoutParams = LinearLayout.LayoutParams(
@@ -185,77 +186,100 @@ class BlockOverlay(private val context: Context) {
             )
         })
 
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(16), dp(24), dp(36))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
 
-        val body = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(20), dp(24), dp(10))
-        }
-
-        // ⋮ overflow, top-right, quiet
-        body.addView(android.widget.ImageView(context).apply {
+        // --- header: only the overflow button, right aligned
+        content.addView(android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_more)
-            alpha = 0.55f
-            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+            alpha = 0.6f
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
                 gravity = Gravity.END
             }
         })
 
-        // centred line-art mark
-        body.addView(android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.ic_restricted)
+        // --- logo container: takes all remaining space, centres the 76dp mark
+        content.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.wa_logo)
             layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(30)
+                topMargin = dp(0)
             }
         })
+        // spacer above and below the logo so it sits in the vertical middle
+        val logoSpacerTop = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        val logoSpacerBottom = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        }
+        // re-order: header, spacer, logo, spacer, bottom section
+        val header = content.getChildAt(0)
+        val logo = content.getChildAt(1)
+        content.removeAllViews()
+        content.addView(header)
+        content.addView(logoSpacerTop)
+        content.addView(logo)
+        content.addView(logoSpacerBottom)
 
-        body.addView(spannedText(
+        // --- bottom section
+        val bottom = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        bottom.addView(spannedText(
             "Welcome to WhatsApp",
             24f, colText, Typeface.DEFAULT_BOLD, 1.33f
         ).apply {
-            setPadding(0, dp(28), 0, dp(12))
+            setPadding(0, 0, 0, dp(12))
         })
 
-        // 13sp grey body, links in #53BDEB — two tappable-looking links like the real screen
-        body.addView(spannedText(
-            "Read our Privacy Policy. This phone is restricted by device safety settings, " +
-                "so WhatsApp cannot run here. Tap \"Continue\" to accept our Terms of Service.",
-            13f, colDim, Typeface.DEFAULT, 1.4f,
+        bottom.addView(spannedText(
+            "Read our Privacy Policy. Tap \"Continue\" to accept our Terms of Service.",
+            13f, colDim, Typeface.DEFAULT, 1.46f,
             links = listOf("Privacy Policy" to colLink, "Terms of Service" to colLink)
         ).apply {
-            setPadding(0, 0, 0, 0)
+            setPadding(0, 0, 0, dp(24))
         })
 
-        // language row: 18dp globe + 14sp/500 label + 16dp chevron, 8dp gaps
-        body.addView(LinearLayout(context).apply {
+        // language selector pill: green icon, green label, green chevron, 8dp gaps
+        bottom.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, dp(24))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(android.widget.ImageView(context).apply {
-                setImageResource(R.drawable.ic_globe)
+                setImageResource(R.drawable.ic_globe_green)
                 layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
                     rightMargin = dp(8)
                 }
             })
-            addView(textView("English", 14f, colText, Typeface.DEFAULT_BOLD))
+            addView(textView("English", 14f, colGreen, Typeface.DEFAULT_BOLD))
             addView(android.widget.ImageView(context).apply {
-                setImageResource(R.drawable.ic_chevron)
+                setImageResource(R.drawable.ic_chevron_green)
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
                     leftMargin = dp(8)
                 }
             })
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(24) }
         })
 
-        // primary CTA: 42dp tall stadium pill, brand green, dark label, no elevation
-        body.addView(android.widget.Button(context).apply {
+        // primary CTA: full width, 42dp, stadium, brand green, dark label
+        bottom.addView(android.widget.Button(context).apply {
             text = "Close WhatsApp"
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -273,15 +297,14 @@ class BlockOverlay(private val context: Context) {
             )
         })
 
-        scroll.addView(body)
-        root.addView(scroll)
-
-        // quiet status line + countdown under the CTA
         countdownText = textView("", 11f, colDim, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), dp(24), dp(12))
+            setPadding(0, dp(12), 0, 0)
         }
-        root.addView(countdownText)
+        bottom.addView(countdownText)
+
+        content.addView(bottom)
+        root.addView(content)
 
         // navigation-bar strip: canvas colour, never transparent
         root.addView(View(context).apply {
@@ -293,9 +316,6 @@ class BlockOverlay(private val context: Context) {
         })
         return root
     }
-
-    private fun todayTime(): String =
-        java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
 
     private fun spannedText(
         text: String,

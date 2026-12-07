@@ -63,11 +63,12 @@ and a 42 dp full-width stadium pill. Horizontal gutters are 24 dp; the CTA label
 
 Screen content:
 
-> **Welcome to WhatsApp**
-> Read our Privacy Policy. Tap "Continue" to accept our Terms of Service.
-> 🌐 English ⌄
+> **You're not allowed to use WhatsApp**
+> Your number and device were blocked for safety purposes. Please contact WhatsApp support.
 > [ Close WhatsApp ]
-> WhatsApp will close in 9 s
+> Closing automatically in 18 s
+
+Auto-close is **20 seconds** (configurable via `BlockOverlay.AUTO_CLOSE_MS`).
 
 The overlay paints every pixel — status bar and navigation bar strips included — in
 `#0B141A`, so the launcher wallpaper can never show through.

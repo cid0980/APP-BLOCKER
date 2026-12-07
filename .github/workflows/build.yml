@@ -41,7 +41,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build uniShield APK
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon --rerun-tasks clean assembleRelease
 
       - name: Build fake WhatsApp test stubs
         run: |

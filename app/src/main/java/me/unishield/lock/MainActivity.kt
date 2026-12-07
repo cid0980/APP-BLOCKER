@@ -270,16 +270,11 @@ class MainActivity : Activity() {
             openShizuku()
             return
         }
-        if (!ShizukuShell.isBinderAlive()) {
-            // Shizuku app is installed but not started; opening it lets the user press Start.
-            try {
-                startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
-            } catch (_: Throwable) {
-            }
-            toast("Press \"Start\" in Shizuku, then return here and tap again")
-            return
+        try {
+            startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
+        } catch (_: Throwable) {
         }
-        toast("Shizuku shell-exec is not available to normal apps; the Accessibility blocker already stops WhatsApp from staying open")
+        toast("Shizuku is optional. The Accessibility blocker already stops WhatsApp staying open.")
         refresh()
     }
 

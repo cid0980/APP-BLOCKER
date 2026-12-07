@@ -245,13 +245,12 @@ class BlockOverlay(private val context: Context) {
         ).apply {
             gravity = Gravity.CENTER
             setLineSpacing(dp(2).toFloat(), 1.08f)
-            setPadding(0, dp(16), 0, dp(10))
+            setPadding(0, dp(14), 0, dp(8))
         })
 
         body.addView(textView(
             "WhatsApp has stopped working on this phone. Some apps can misuse " +
-                "permissions, so WhatsApp, WhatsApp Business and linked devices are " +
-                "unavailable here.",
+                "permissions, so WhatsApp, WhatsApp Business and linked devices are unavailable.",
             15f, colDim, Typeface.DEFAULT
         ).apply {
             gravity = Gravity.CENTER
@@ -270,7 +269,7 @@ class BlockOverlay(private val context: Context) {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(26) }
+                ).apply { topMargin = dp(20) }
             }.also { card ->
                 card.addView(infoRow("Services", "WhatsApp · Business"))
                 card.addView(divider())
@@ -285,7 +284,7 @@ class BlockOverlay(private val context: Context) {
             "To use WhatsApp again you must complete these steps",
             14f, colText, Typeface.DEFAULT_BOLD
         ).apply {
-            setPadding(0, dp(18), 0, dp(2))
+            setPadding(0, dp(16), 0, dp(2))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -293,7 +292,7 @@ class BlockOverlay(private val context: Context) {
         })
 
         body.addView(stepRow(1, "Turn off permissions used by other apps"))
-        body.addView(stepRow(2, "Uninstall apps installed from outside the app store"))
+        body.addView(stepRow(2, "Remove apps installed outside the Play Store"))
         body.addView(stepRow(3, "Restart the phone"))
         body.addView(stepRow(4, "Reinstall WhatsApp from the app store"))
 
@@ -301,7 +300,7 @@ class BlockOverlay(private val context: Context) {
             "Chats stay end-to-end encrypted. This restriction does not delete anything.",
             13f, colDim, Typeface.DEFAULT
         ).apply {
-            setPadding(0, dp(14), 0, dp(0))
+            setPadding(0, dp(12), 0, dp(0))
             setLineSpacing(dp(3).toFloat(), 1.3f)
         })
 

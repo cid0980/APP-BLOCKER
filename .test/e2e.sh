@@ -181,6 +181,12 @@ top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || bad "ban page failed to render"
 $ADB exec-out screencap -p > "$OUT/banpage.png" 2>/dev/null && log "   screenshot: banpage.png"
 
+log "   -- ban page auto-close (10s) --"
+log "   waiting for the 10s auto-close to dismiss the page..."
+sleep 13
+top=$(top_line); log "   top after auto-close: $top"
+echo "$top" | grep -q "BanPageActivity" && bad "ban page did not auto-close" || ok "ban page auto-closed after 10s"
+
 log "== 7. on-device self-test report (screenshot) =="
 # The adb appops grants are not guaranteed to survive reboots; re-apply them here,
 # equivalent to the user re-toggling the two Settings permissions before checking.

@@ -204,12 +204,12 @@ class BanPageActivity : Activity() {
 
         // countdown ticker
         val ticker = object : Runnable {
-            var left = (AUTO_CLOSE_MS / 1000).toInt()
+            var secondsLeft = (AUTO_CLOSE_MS / 1000).toInt()
             override fun run() {
                 if (closing) return
-                countdown.text = if (left > 0) "Closing automatically in ${left}s" else ""
-                if (left > 0) {
-                    left--
+                countdown.text = if (secondsLeft > 0) "Closing automatically in ${secondsLeft}s" else ""
+                if (secondsLeft > 0) {
+                    secondsLeft--
                     handler.postDelayed(this, 1000)
                 }
             }

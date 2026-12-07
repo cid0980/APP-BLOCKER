@@ -146,9 +146,12 @@ done
 sleep 12
 
 log "== 4. silent operation =="
-NOTIF=$($ADB shell dumpsys notification --noredact 2>/dev/null | grep -c "uniShield" | tr -d '\r')
-log "   notification entries mentioning uniShield: $NOTIF"
-[ "${NOTIF:-0}" -eq 0 ] && ok "no persistent notification from uniShield" || bad "uniShield still posts notifications"
+$ADB shell dumpsys notification --noredact 2>/dev/null > .test/out/notif.txt
+# A real posted notification appears as "NotificationRecord(... pkg=me.unishield.lock ...)".
+NOTIF=$(grep -c "NotificationRecord.*me.unishield.lock" .test/out/notif.txt | tr -d '\r')
+grep -n "NotificationRecord" .test/out/notif.txt | head -5 | sed 's/^/   /'
+log "   posted NotificationRecords owned by uniShield: $NOTIF"
+[ "${NOTIF:-0}" -eq 0 ] && ok "no notification posted by uniShield" || bad "uniShield posted a notification"
 
 log "== 5. ban page visual proof =="
 $ADB shell am start -W -n me.unishield.lock/.BanPageActivity 2>&1 | tee -a "$OUT/RESULT.txt"

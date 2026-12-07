@@ -161,7 +161,6 @@ grep -iE "NotificationRecord.*uniShield" .test/out/notif.txt | head -3 | cut -c1
 log "== 5. ban page visual proof =="
 $ADB shell am start -W -n me.unishield.lock/.BanPageActivity 2>&1 | tee -a "$OUT/RESULT.txt"
 sleep 5
-$ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null
 $ADB logcat -d 2>/dev/null | grep -iE "FATAL|AndroidRuntime|unishield" | tail -25 | tee -a "$OUT/RESULT.txt"
 top=$(top_line); log "   top: $top"
 echo "$top" | grep -q "BanPageActivity" && ok "ban page renders (preview)" || bad "ban page failed to render"

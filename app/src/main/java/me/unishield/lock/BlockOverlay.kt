@@ -36,15 +36,16 @@ class BlockOverlay(private val context: Context) {
         const val AUTO_CLOSE_MS = 10_000L
     }
 
-    // WhatsApp dark palette
-    private val colBg = Color.parseColor("#0B141A")
-    private val colTop = Color.parseColor("#1F2C33")
-    private val colCard = Color.parseColor("#111B21")
-    private val colDivider = Color.parseColor("#2A3942")
-    private val colText = Color.parseColor("#E9EDEF")
-    private val colDim = Color.parseColor("#A3B1BA")
-    private val colGreen = Color.parseColor("#00A884")
-    private val colGreenBtn = Color.parseColor("#005C4B")
+    // Real WhatsApp dark-theme tokens (WhatsApp Web / Android dark).
+    private val colBg = Color.parseColor("#111B21")       // main app background / canvas
+    private val colTop = Color.parseColor("#202C33")      // top app bar, incoming bubbles
+    private val colCard = Color.parseColor("#202C33")     // surfaces
+    private val colDivider = Color.parseColor("#222D34")  // hairline separators
+    private val colText = Color.parseColor("#E9EDEF")     // primary text
+    private val colDim = Color.parseColor("#8696A0")      // secondary text
+    private val colGreen = Color.parseColor("#25D366")    // brand green (logo dot / FAB)
+    private val colBtn = Color.parseColor("#00A884")      // primary action teal-green
+    private val colLink = Color.parseColor("#53BDEB")     // links
     private val colDanger = Color.parseColor("#F15C5C")
 
     private var root: View? = null
@@ -63,6 +64,9 @@ class BlockOverlay(private val context: Context) {
         isShowing = true
         return v
     }
+
+    /** Applies the light-icon look once the preview view is attached. */
+    fun styleSystemBars(anchor: View) = lightSystemBarIcons(anchor)
 
     /** Starts the 10 s countdown without an attached window (preview mode). */
     fun startTimerForPreview() {
@@ -83,7 +87,8 @@ class BlockOverlay(private val context: Context) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
             android.graphics.PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -94,6 +99,7 @@ class BlockOverlay(private val context: Context) {
         }
         try {
             manager.addView(view, params)
+            lightSystemBarIcons(view)
             root = view
             wm = manager
             isShowing = true
@@ -152,17 +158,29 @@ class BlockOverlay(private val context: Context) {
     // ------------------------------------------------------------------ UI
 
     private fun build(): View {
+        // Outer wrapper paints EVERY pixel (status bar and nav bar strips included)
+        // with WhatsApp's surfaces. Without this the launcher wallpaper shows through
+        // the transparent navigation bar, which instantly looks fake.
+        val frame = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colBg)
             isClickable = true          // swallow every touch: nothing underneath
             isFocusable = true
-            // Overlay windows span the full screen including the status bar, so pad
-            // by the inset height — otherwise the app bar collides with the clock.
-            setPadding(0, statusBarHeight(), 0, navigationBarHeight())
         }
 
-        // --- WhatsApp top bar (green bar, search / overflow as in the real app)
+        // --- status bar strip, painted WhatsApp app-bar colour (icons stay light)
+        root.addView(View(context).apply {
+            setBackgroundColor(colTop)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, statusBarHeight()
+            )
+        })
+
+        // --- WhatsApp top app bar (dark #202C33, #25D366 logo dot)
         root.addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -183,14 +201,10 @@ class BlockOverlay(private val context: Context) {
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
                     )
                 })
-                addView(android.widget.ImageView(context).apply {
-                    setImageResource(R.drawable.warn_triangle)
-                    layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply {
-                        rightMargin = dp(6)
-                    }
-                })
-                addView(glyph("⌕", 20f))
-                addView(glyph("⋮", 20f))
+
+                addView(icon(R.drawable.ic_camera))
+                addView(icon(R.drawable.ic_search))
+                addView(icon(R.drawable.ic_more))
             }
         )
 
@@ -213,12 +227,12 @@ class BlockOverlay(private val context: Context) {
         })
 
         body.addView(textView(
-            "WhatsApp blocked this phone\nfor safety",
-            25f, colText, Typeface.DEFAULT_BOLD
+            "WhatsApp is not available\non this phone",
+            24f, colText, Typeface.DEFAULT_BOLD
         ).apply {
             gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.15f)
-            setPadding(0, dp(26), 0, dp(14))
+            setLineSpacing(dp(2).toFloat(), 1.12f)
+            setPadding(0, dp(24), 0, dp(16))
         })
 
         body.addView(textView(
@@ -283,10 +297,10 @@ class BlockOverlay(private val context: Context) {
             text = "Close WhatsApp"
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#111B21"))
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(colGreenBtn)
+                setColor(colBtn)
                 cornerRadius = dp(24).toFloat()
             }
             setOnClickListener { close() }
@@ -305,14 +319,46 @@ class BlockOverlay(private val context: Context) {
         }
         body.addView(countdownText)
 
-        body.addView(textView("Learn more", 13f, Color.parseColor("#53BDEB"), Typeface.DEFAULT).apply {
+        body.addView(textView("Learn more", 13f, colLink, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
         })
 
         scroll.addView(body)
         root.addView(scroll)
-        return root
+
+        // --- navigation-bar strip: painted WhatsApp background, NOT transparent
+        root.addView(View(context).apply {
+            setBackgroundColor(colBg)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                if (navigationBarHeight() > 0) navigationBarHeight() else dp(24)
+            )
+        })
+
+        // --- floating "new chat" button, identical to WhatsApp's
+        val fabHolder = android.widget.FrameLayout(context).apply {
+            setBackgroundColor(colBg)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64)
+            )
+        }
+        fabHolder.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_fab_chat)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colGreen)
+            }
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(56), dp(56)).apply {
+                gravity = Gravity.END or Gravity.TOP
+                rightMargin = dp(16)
+            }
+        })
+        root.addView(fabHolder)
+
+        frame.addView(root)
+        return frame
     }
 
     private fun stepRow(n: Int, text: String): View =
@@ -330,10 +376,13 @@ class BlockOverlay(private val context: Context) {
             })
         }
 
-    private fun glyph(s: String, sp: Float): TextView =
-        textView(s, sp, colText, Typeface.DEFAULT).apply {
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+    private fun icon(res: Int, size: Int = 22, marginEnd: Int = 0): android.widget.ImageView =
+        android.widget.ImageView(context).apply {
+            setImageResource(res)
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply {
+                rightMargin = dp(marginEnd)
+                leftMargin = dp(16)
+            }
         }
 
     private fun divider(): View = View(context).apply {
@@ -371,6 +420,27 @@ class BlockOverlay(private val context: Context) {
         }
 
     private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
+
+    /** Our bars are dark, so the status/nav icons must be light. */
+    private fun lightSystemBarIcons(anchor: View) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                anchor.windowInsetsController?.setSystemBarsAppearance(
+                    0,
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                )
+            } else if (Build.VERSION.SDK_INT >= 23) {
+                @Suppress("DEPRECATION")
+                val vis = anchor.systemUiVisibility
+                @Suppress("DEPRECATION")
+                anchor.systemUiVisibility =
+                    vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "system bar icon styling skipped", t)
+        }
+    }
 
     /** Height of the status bar, read from the system resources (no AndroidX needed). */
     private fun statusBarHeight(): Int = try {

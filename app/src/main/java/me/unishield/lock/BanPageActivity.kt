@@ -22,8 +22,11 @@ class BanPageActivity : Activity() {
 
         window.setBackgroundDrawableResource(android.R.color.black)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.parseColor("#1F2C33")
-        window.navigationBarColor = Color.parseColor("#0B141A")
+        window.statusBarColor = Color.parseColor("#202C33")
+        window.navigationBarColor = Color.parseColor("#111B21")
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            window.navigationBarDividerColor = Color.parseColor("#111B21")
+        }
 
         // The overlay component builds its own view tree — reuse it verbatim so the
         // preview is pixel-identical to what appears over WhatsApp.
@@ -31,9 +34,12 @@ class BanPageActivity : Activity() {
         overlay.onClose = {
             handler.postDelayed({ finish() }, 120)
         }
-        setContentView(FrameLayout(this).apply {
+        val content = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#111B21"))
             addView(overlay.buildStandaloneView())
-        })
+        }
+        setContentView(content)
+        overlay.styleSystemBars(content)
         overlay.startTimerForPreview()
     }
 

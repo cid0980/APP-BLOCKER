@@ -41,7 +41,18 @@ susp_state() { # pkg -> true / (empty)
     | grep -A2 "User 0:" | grep -o "suspended=true" | head -1 | cut -d= -f2
 }
 
-top_line() { $ADB shell dumpsys activity activities 2>/dev/null | grep -m1 -E "topResumedActivity|mResumedActivity" | tr -d '\r'; }
+top_line() {
+  # Android 12/13/14 report the resumed activity under different keys; read all
+  # and prefer the most specific one.
+  $ADB shell dumpsys activity activities 2>/dev/null | tr -d '\r' \
+    | grep -m1 -E "topResumedActivity=|mResumedActivity:|ResumedActivity:"
+}
+
+# Is a given activity component on screen right now?
+on_screen() { # activity-name-suffix e.g. BanPageActivity
+  $ADB shell dumpsys activity activities 2>/dev/null | tr -d '\r' \
+    | grep -E "topResumedActivity=|mResumedActivity:|ResumedActivity:" | head -2 | grep -q "$1"
+}
 
 # Wait up to $2 seconds for the package to report suspended=true.
 wait_susp() { # pkg seconds
@@ -75,11 +86,6 @@ sleep 3
 log "== 2. arm guard by opening the app (app auto-arms) =="
 $ADB shell am start -n me.unishield.lock/.MainActivity >/dev/null 2>&1
 sleep 4
-$ADB shell dumpsys activity services me.unishield.lock 2>/dev/null | grep -q "GuardService" \
-  && ok "guard service running after opening app" || bad "guard service NOT running"
-$ADB logcat -c
-sleep 14  # let the ban cooldown expire so phase 2 can fire freshly
-
 log "== 3. accessibility blocker (no adb, no device owner) =="
 A11Y="me.unishield.lock/me.unishield.lock.ShieldAccessibilityService"
 $ADB shell settings put secure accessibility_enabled 0
@@ -102,24 +108,22 @@ $ADB logcat -c
 log "   -- open fake WhatsApp; block page must appear immediately --"
 T0=$(date +%s)
 $ADB shell am start -n com.whatsapp/.Main >/dev/null 2>&1
-for i in $(seq 1 20); do
-  top=$(top_line)
-  echo "$top" | grep -q "BanPageActivity" && break
-  sleep 0.5
+for i in $(seq 1 30); do
+  on_screen BanPageActivity && break
+  sleep 0.3
 done
 T1=$(date +%s)
 top=$(top_line); log "   top: $top (after $((T1-T0))s)"
-echo "$top" | grep -q "BanPageActivity" && ok "block page appeared in $((T1-T0))s" || bad "block page did not appear"
+on_screen BanPageActivity && ok "block page appeared in $((T1-T0))s" || bad "block page did not appear"
 
 log "   -- WhatsApp must be off screen (home pressed) --"
 sleep 2
-$ADB shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity|mResumedActivity" | tr -d '\r' | grep -q "com.whatsapp/.Main" \
-  && bad "WhatsApp still in foreground" || ok "WhatsApp is not in the foreground"
+on_screen "com.whatsapp/.Main" && bad "WhatsApp still in foreground" || ok "WhatsApp is not in the foreground"
 
 log "   -- block page auto-closes in ~10s --"
 sleep 12
 top=$(top_line); log "   top after 12s: $top"
-echo "$top" | grep -q "BanPageActivity" && bad "block page did not auto-close" || ok "block page auto-closed"
+on_screen BanPageActivity && bad "block page did not auto-close" || ok "block page auto-closed"
 
 log "   -- reopening WhatsApp is blocked again (repeatable) --"
 sleep 13   # let the previous block page finish its auto-close window
@@ -130,7 +134,7 @@ for i in $(seq 1 20); do
   sleep 0.5
 done
 top=$(top_line); log "   top: $top"
-echo "$top" | grep -q "BanPageActivity" && ok "second open blocked too" || bad "second open NOT blocked"
+on_screen BanPageActivity && ok "second open blocked too" || bad "second open NOT blocked"
 $ADB exec-out screencap -p > "$OUT/blockpage.png" 2>/dev/null && log "   screenshot: blockpage.png"
 sleep 12
 

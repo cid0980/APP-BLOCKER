@@ -37,16 +37,13 @@ class BlockOverlay(private val context: Context) {
     }
 
     // Real WhatsApp dark-theme tokens (WhatsApp Web / Android dark).
-    private val colBg = Color.parseColor("#111B21")       // main app background / canvas
-    private val colTop = Color.parseColor("#202C33")      // top app bar, incoming bubbles
-    private val colCard = Color.parseColor("#202C33")     // surfaces
-    private val colDivider = Color.parseColor("#222D34")  // hairline separators
-    private val colText = Color.parseColor("#E9EDEF")     // primary text
-    private val colDim = Color.parseColor("#8696A0")      // secondary text
-    private val colGreen = Color.parseColor("#25D366")    // brand green (logo dot / FAB)
-    private val colBtn = Color.parseColor("#00A884")      // primary action teal-green
-    private val colLink = Color.parseColor("#53BDEB")     // links
-    private val colDanger = Color.parseColor("#F15C5C")
+    // Exact tokens: WhatsApp Android Material 3, AMOLED dark.
+    private val colBg = Color.parseColor("#0B141A")       // surface / canvas
+    private val colText = Color.parseColor("#E9EDEF")     // onSurface (heading)
+    private val colDim = Color.parseColor("#8696A0")      // onSurfaceVariant (body)
+    private val colGreen = Color.parseColor("#25D366")    // primary brand green
+    private val colOnGreen = Color.parseColor("#0B141A")  // onPrimary
+    private val colLink = Color.parseColor("#53BDEB")     // inline links
 
     private var root: View? = null
     private var wm: WindowManager? = null
@@ -169,9 +166,10 @@ class BlockOverlay(private val context: Context) {
     // ------------------------------------------------------------------ UI
 
     private fun build(): View {
-        // WhatsApp's welcome/onboarding screen, which is what a real "this app cannot
-        // run here" notice looks like: NO app bar, plain background, one headline,
-        // small grey body copy, thin language row, and one short green pill button.
+        // WhatsApp Android welcome screen (Material 3 dark), NO app bar:
+        // 24dp gutters, centred 76dp line-art mark, 24sp/600 heading,
+        // 13sp/400 grey body with inline links, language select row,
+        // 42dp full-width stadium pill in #25D366 with dark label.
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(colBg)
@@ -179,7 +177,7 @@ class BlockOverlay(private val context: Context) {
             isFocusable = true
         }
 
-        // status-bar strip: plain page background, never the launcher's
+        // status-bar strip: plain canvas colour (icons forced light below)
         root.addView(View(context).apply {
             setBackgroundColor(colBg)
             layoutParams = LinearLayout.LayoutParams(
@@ -198,100 +196,94 @@ class BlockOverlay(private val context: Context) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(30), dp(56), dp(30), dp(24))
+            setPadding(dp(24), dp(20), dp(24), dp(10))
         }
 
-        // small ⋮ in the corner, exactly like the real screen
+        // ⋮ overflow, top-right, quiet
         body.addView(android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_more)
-            alpha = 0.85f
-            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+            alpha = 0.55f
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply {
                 gravity = Gravity.END
             }
         })
 
-        // --- illustration: WhatsApp-green rounded square with a lock + warning dot
-        body.addView(buildIllustration().apply {
-            layoutParams = LinearLayout.LayoutParams(dp(132), dp(132)).apply {
+        // centred line-art mark
+        body.addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_restricted)
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(34)
+                topMargin = dp(30)
             }
         })
 
-        // --- headline: white, NOT bold, normal size (real screen is not a banner)
-        body.addView(textView(
+        body.addView(spannedText(
             "Welcome to WhatsApp",
-            22f, colText, Typeface.DEFAULT
+            24f, colText, Typeface.DEFAULT_BOLD, 1.33f
         ).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(34), 0, dp(14))
+            setPadding(0, dp(28), 0, dp(12))
         })
 
-        // --- small grey body copy, tight leading, ~55% of the visual weight
-        body.addView(textView(
-            "Read our Privacy Policy. This phone is restricted by device safety " +
-                "settings, so WhatsApp cannot run here. Tap \"Continue\" to check again.",
-            13f, colDim, Typeface.DEFAULT
+        // 13sp grey body, links in #53BDEB — two tappable-looking links like the real screen
+        body.addView(spannedText(
+            "Read our Privacy Policy. This phone is restricted by device safety settings, " +
+                "so WhatsApp cannot run here. Tap \"Continue\" to accept our Terms of Service.",
+            13f, colDim, Typeface.DEFAULT, 1.4f,
+            links = listOf("Privacy Policy" to colLink, "Terms of Service" to colLink)
         ).apply {
-            gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.25f)
+            setPadding(0, 0, 0, 0)
         })
 
-        // --- language style row (thin, small, centred) for authenticity
+        // language row: 18dp globe + 14sp/500 label + 16dp chevron, 8dp gaps
         body.addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(28), 0, dp(26))
-            addView(textView("\uD83C\uDF10", 13f, colText, Typeface.DEFAULT))
-            addView(textView("English", 14f, colText, Typeface.DEFAULT).apply {
-                setPadding(dp(8), 0, dp(6), 0)
+            setPadding(0, dp(24), 0, dp(24))
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.ic_globe)
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                    rightMargin = dp(8)
+                }
             })
-            addView(textView("\u02C5", 12f, colDim, Typeface.DEFAULT))
+            addView(textView("English", 14f, colText, Typeface.DEFAULT_BOLD))
+            addView(android.widget.ImageView(context).apply {
+                setImageResource(R.drawable.ic_chevron)
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                    leftMargin = dp(8)
+                }
+            })
         })
 
-        // --- short, bright green pill button (WhatsApp's own proportions)
+        // primary CTA: 42dp tall stadium pill, brand green, dark label, no elevation
         body.addView(android.widget.Button(context).apply {
-            text = "Continue"
+            text = "Close WhatsApp"
             isAllCaps = false
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(Color.parseColor("#0B141A"))
+            setTextColor(colOnGreen)
             typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0f
             stateListAnimator = null
             background = GradientDrawable().apply {
-                setColor(colBtn)
-                cornerRadius = dp(24).toFloat()
+                setColor(colGreen)
+                cornerRadius = dp(21).toFloat()
             }
             setOnClickListener { close() }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
-            ).apply { leftMargin = dp(26); rightMargin = dp(26) }
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)
+            )
         })
 
         scroll.addView(body)
+        root.addView(scroll)
 
-        // secondary detail, kept small and quiet underneath the primary action
-        val detail = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(30), 0, dp(30), dp(10))
-        }
-        detail.addView(textView(
-            "Blocked on this phone · today ${todayTime()}",
-            11f, colDim, Typeface.DEFAULT
-        ).apply { gravity = Gravity.CENTER })
-
+        // quiet status line + countdown under the CTA
         countdownText = textView("", 11f, colDim, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(8))
+            setPadding(0, dp(10), dp(24), dp(12))
         }
-        detail.addView(countdownText)
+        root.addView(countdownText)
 
-        root.addView(scroll)
-        root.addView(View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0f
-            )
-        })
-        root.addView(detail)
+        // navigation-bar strip: canvas colour, never transparent
         root.addView(View(context).apply {
             setBackgroundColor(colBg)
             layoutParams = LinearLayout.LayoutParams(
@@ -302,43 +294,42 @@ class BlockOverlay(private val context: Context) {
         return root
     }
 
-    /** Simple WhatsApp-flavoured mark: green rounded square, white lock, red dot. */
-    private fun buildIllustration(): View {
-        val square = android.widget.FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                setColor(colGreen)
-                cornerRadius = dp(30).toFloat()
-            }
-        }
-        square.addView(android.widget.ImageView(context).apply {
-            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            })
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(56), dp(56)).apply {
-                gravity = Gravity.CENTER
-            }
-        })
-        square.addView(android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.ic_lock)
-            setColorFilter(Color.parseColor("#0B141A"))
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(30), dp(30)).apply {
-                gravity = Gravity.CENTER
-            }
-        })
-        square.addView(android.widget.ImageView(context).apply {
-            setImageResource(R.drawable.warn_triangle)
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(34), dp(34)).apply {
-                gravity = Gravity.TOP or Gravity.END
-                topMargin = dp(-6)
-                rightMargin = dp(-6)
-            }
-        })
-        return square
-    }
-
     private fun todayTime(): String =
         java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+
+    private fun spannedText(
+        text: String,
+        sp: Float,
+        color: Int,
+        family: Typeface,
+        lineHeight: Float,
+        links: List<Pair<String, Int>> = emptyList()
+    ): TextView {
+        val spannable = android.text.SpannableString(text)
+        links.forEach { (phrase, linkColor) ->
+            val i = text.indexOf(phrase)
+            if (i >= 0) {
+                spannable.setSpan(
+                    android.text.style.ForegroundColorSpan(linkColor),
+                    i, i + phrase.length,
+                    android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                spannable.setSpan(
+                    android.text.style.StyleSpan(Typeface.BOLD),
+                    i, i + phrase.length,
+                    android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
+        return TextView(context).apply {
+            this.text = spannable
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+            setTextColor(color)
+            this.typeface = family
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, lineHeight)
+        }
+    }
 
     private fun textView(s: String, sp: Float, color: Int, family: Typeface): TextView =
         TextView(context).apply {

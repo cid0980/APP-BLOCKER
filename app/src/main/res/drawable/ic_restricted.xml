@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp" android:height="76dp"
+    android:viewportWidth="76" android:viewportHeight="76">
+
+    <!-- WhatsApp line-art mark: speech bubble + padlock, single brand green -->
+    <path
+        android:strokeColor="#25D366" android:strokeWidth="2.4"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M38,8 c-16.6,0 -30,11.4 -30,25.5 c0,8.1 4.5,15.3 11.5,19.9 l-2.2,11.6 l12.1,-6.3 c2.7,0.7 5.6,1.1 8.6,1.1 c16.6,0 30,-11.4 30,-25.5 c0,-14.1 -13.4,-25.5 -30,-25.5 z" />
+
+    <path
+        android:strokeColor="#25D366" android:strokeWidth="2.4"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M30,40.5 v-4.2 a8,8 0 0,1 16,0 v4.2" />
+
+    <path
+        android:fillColor="#25D366"
+        android:pathData="M27.5,40.5 h21 a2.5,2.5 0 0,1 2.5,2.5 v12.5 a2.5,2.5 0 0,1 -2.5,2.5 h-21 a2.5,2.5 0 0,1 -2.5,-2.5 v-12.5 a2.5,2.5 0 0,1 2.5,-2.5 z"
+        android:strokeColor="#25D366" android:strokeWidth="0" />
+    <path
+        android:fillColor="#0B141A"
+        android:pathData="M38,47 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" />
+</vector>

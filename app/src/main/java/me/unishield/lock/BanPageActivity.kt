@@ -122,16 +122,16 @@ class BanPageActivity : Activity() {
     }
 
     private fun buildPage(): View {
-        val bg = Color.parseColor("#0F1419")
-        val card = Color.parseColor("#171E26")
-        val text = Color.parseColor("#EAF0F6")
-        val dim = Color.parseColor("#93A1B0")
-        val accent = Color.parseColor("#4C8DFF")
+        val colBg = Color.parseColor("#0F1419")
+        val colCard = Color.parseColor("#171E26")
+        val colText = Color.parseColor("#EAF0F6")
+        val colDim = Color.parseColor("#93A1B0")
+        val colAccent = Color.parseColor("#4C8DFF")
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(bg)
+            setBackgroundColor(colBg)
             setPadding(dp(28), dp(28), dp(28), dp(28))
             isClickable = true
             isFocusable = true
@@ -142,7 +142,7 @@ class BanPageActivity : Activity() {
         val shield = android.widget.ImageView(this).apply {
             setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(accent)
+                setColor(colAccent)
                 setSize(dp(72), dp(72))
             })
             layoutParams = LinearLayout.LayoutParams(dp(72), dp(72)).apply {
@@ -150,7 +150,7 @@ class BanPageActivity : Activity() {
             }
         }
         root.addView(shield)
-        root.addView(textView("Blocked by device policy", 20f, text, Typeface.DEFAULT_BOLD).apply {
+        root.addView(textView("Blocked by device policy", 20f, colText, Typeface.DEFAULT_BOLD).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(20), 0, dp(10))
         })
@@ -158,7 +158,7 @@ class BanPageActivity : Activity() {
         root.addView(textView(
             "WhatsApp and WhatsApp Business are disabled on this device. " +
                 "This restriction was set by the device owner and cannot be lifted from inside the app.",
-            14f, dim, Typeface.DEFAULT
+            14f, colDim, Typeface.DEFAULT
         ).apply {
             gravity = Gravity.CENTER
             setLineSpacing(0f, 1.35f)
@@ -168,7 +168,7 @@ class BanPageActivity : Activity() {
         val cardView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(card)
+                setColor(colCard)
                 cornerRadius = dp(14).toFloat()
             }
             setPadding(dp(18), dp(16), dp(18), dp(16))
@@ -182,7 +182,7 @@ class BanPageActivity : Activity() {
         cardView.addView(infoRow("Status", "Enforced on this device"))
         root.addView(cardView)
 
-        val countdown = textView("", 12f, dim, Typeface.DEFAULT).apply {
+        val countdown = textView("", 12f, colDim, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(22), 0, dp(10))
         }
@@ -193,7 +193,7 @@ class BanPageActivity : Activity() {
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
-                setColor(accent)
+                setColor(colAccent)
                 cornerRadius = dp(12).toFloat()
             }
             setOnClickListener { closeWhatsAppAndPage() }

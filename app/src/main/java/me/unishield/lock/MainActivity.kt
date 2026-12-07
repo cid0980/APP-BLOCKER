@@ -45,6 +45,7 @@ class MainActivity : Activity() {
         setContentView(buildUi())
         if (hasUsageAccess() && Settings.canDrawOverlays(this)) {
             startService(Intent(this, GuardService::class.java))
+            GuardWatchdog.schedule(this)
         }
         refresh()
     }

@@ -4,6 +4,7 @@
 
     <!-- NO accessibility permission on purpose: UPI/banking apps block payments
          when an app uses it. Usage access + overlay are not flagged. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"
@@ -56,6 +57,16 @@
             <intent-filter>
                 <action android:name="me.unishield.lock.START_GUARD" />
                 <action android:name="me.unishield.lock.STOP_GUARD" />
+            </intent-filter>
+        </receiver>
+        <!-- Plain receiver: restarts the guard after reboot / app update. No notification. -->
+        <receiver
+            android:name=".GuardWatchdog"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
     </application>

@@ -7,15 +7,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.util.Log
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
 
 /**
  * The blocker core — deliberately built WITHOUT the Accessibility permission
@@ -28,7 +23,9 @@ import android.view.WindowManager
  *                     background and (after the page closes) leave the app.
  *
  * No notification: this is a plain started service, not a foreground service.
- * A 1-pixel invisible overlay keeps the process alive without any UI.
+ * We deliberately add NO overlay window of our own — Android's WindowManager posts
+ * a system "displaying over other apps" notice for any process that draws one.
+ * The permission alone is enough to let us open the block page.
  */
 class GuardService : Service() {
 
@@ -51,8 +48,6 @@ class GuardService : Service() {
     private var screenOn = true
     private var blockedInForeground = false
     private var banUntil = 0L
-
-    private var keepAliveView: View? = null
 
     /** Pauses polling while the screen is off (battery), resumes on unlock. */
     private val screenReceiver = object : BroadcastReceiver() {
@@ -88,7 +83,6 @@ class GuardService : Service() {
                 addAction(Intent.ACTION_SCREEN_OFF)
             }
         )
-        addKeepAliveOverlay()
         handler.post(poll)
         Log.i(TAG, "guard started (usage-access mode, no accessibility)")
     }
@@ -111,7 +105,6 @@ class GuardService : Service() {
             unregisterReceiver(screenReceiver)
         } catch (_: Throwable) {
         }
-        removeKeepAliveOverlay()
         super.onDestroy()
     }
 
@@ -201,48 +194,6 @@ class GuardService : Service() {
 
     // ------------------------------------------------------------------ keep-alive
 
-    /**
-     * A 1×1 invisible overlay marks the process as "perceptible" to Android,
-     * so the poller is not killed while you use other apps. No UI, no icon.
-     */
-    private fun addKeepAliveOverlay() {
-        if (!android.provider.Settings.canDrawOverlays(this)) return
-        try {
-            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val v = View(this)
-            val lp = WindowManager.LayoutParams(
-                1, 1,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSPARENT
-            ).apply { gravity = Gravity.TOP or Gravity.START }
-            wm.addView(v, lp)
-            keepAliveView = v
-            keepAliveManager = wm
-        } catch (t: Throwable) {
-            Log.w(TAG, "keep-alive overlay failed", t)
-        }
-    }
-
-    private var keepAliveManager: WindowManager? = null
-
-    private fun removeKeepAliveOverlay() {
-        val v = keepAliveView ?: return
-        try {
-            keepAliveManager?.removeView(v)
-        } catch (_: Throwable) {
-        }
-        keepAliveView = null
-        keepAliveManager = null
-    }
-
     // ------------------------------------------------------------------ helpers
 
-    @Suppress("unused")
-    private fun screenOff(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        return !pm.isInteractive
-    }
 }

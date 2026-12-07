@@ -43,23 +43,38 @@ blocking path any time you want to check it.
 
 ## The block screen
 
-A WhatsApp-style "safety check" notice: WhatsApp top bar (logo, search, overflow) with a red
-danger mark, WhatsApp's dark palette, and a numbered recovery procedure — the kind of screen
-WhatsApp itself shows:
+Built on WhatsApp's **actual dark-theme tokens** (not an approximation), in WhatsApp's own
+layout: app bar with logo, camera/search/overflow icons, then a notice card, a numbered recovery
+procedure, and a pinned primary action.
 
-> ⚠️ **WhatsApp blocked this phone for safety**
-> To keep your chats safe, WhatsApp has stopped working on this phone. Some apps can misuse
-> phone permissions, so WhatsApp, WhatsApp Business and linked devices are unavailable here.
+| Token | Value | Used for |
+|---|---|---|
+| `#111B21` | main background | page canvas, nav-bar strip |
+| `#202C33` | app bar / surfaces | top bar, status-bar strip, info card |
+| `#25D366` | brand green | logo dot |
+| `#00A884` | primary action | "Close WhatsApp" button |
+| `#E9EDEF` / `#8696A0` | primary / secondary text | headline & body |
+| `#53BDEB` | link blue | links |
+
+Screen content:
+
+> ⚠️ **WhatsApp is not available on this phone**
+> WhatsApp has stopped working on this phone. Some apps can misuse permissions, so WhatsApp,
+> WhatsApp Business and linked devices are unavailable.
 >
 > Services — WhatsApp · Business  |  Status — **Blocked on this phone**  |  Date
 >
 > To use WhatsApp again you must complete these steps
 > 1. Turn off permissions used by other apps
-> 2. Uninstall apps installed from outside the app store
+> 2. Remove apps installed outside the Play Store
 > 3. Restart the phone
 > 4. Reinstall WhatsApp from the app store
 >
-> Chats stay end-to-end encrypted. This restriction does not delete anything.  [Close WhatsApp]
+> [ Close WhatsApp ]   ·   Chats stay end-to-end encrypted. This restriction does not delete anything.
+
+The overlay paints **every** pixel — status bar and navigation bar strips included — with
+WhatsApp's surfaces, so the launcher wallpaper never shows through (that was the tell-tale
+"fake" giveaway in earlier builds). The status/nav icons are forced light to match.
 
 ## How it works (honest version)
 

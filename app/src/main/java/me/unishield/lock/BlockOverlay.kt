@@ -231,21 +231,21 @@ class BlockOverlay(private val context: Context) {
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(44), dp(28), dp(96))
+            setPadding(dp(24), dp(28), dp(24), dp(88))
         }
 
         body.addView(android.widget.ImageView(context).apply {
             setImageResource(R.drawable.warn_triangle)
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
         })
 
         body.addView(textView(
             "WhatsApp is not available\non this phone",
-            24f, colText, Typeface.DEFAULT_BOLD
+            23f, colText, Typeface.DEFAULT_BOLD
         ).apply {
             gravity = Gravity.CENTER
-            setLineSpacing(dp(2).toFloat(), 1.12f)
-            setPadding(0, dp(24), 0, dp(16))
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+            setPadding(0, dp(18), 0, dp(12))
         })
 
         body.addView(textView(
@@ -266,7 +266,7 @@ class BlockOverlay(private val context: Context) {
                     setColor(colCard)
                     cornerRadius = dp(12).toFloat()
                 }
-                setPadding(dp(18), dp(4), dp(18), dp(4))
+                setPadding(dp(18), dp(0), dp(18), dp(0))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -285,7 +285,7 @@ class BlockOverlay(private val context: Context) {
             "To use WhatsApp again you must complete these steps",
             14f, colText, Typeface.DEFAULT_BOLD
         ).apply {
-            setPadding(0, dp(28), 0, dp(4))
+            setPadding(0, dp(22), 0, dp(2))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -319,12 +319,12 @@ class BlockOverlay(private val context: Context) {
             setOnClickListener { close() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
-            ).apply { topMargin = dp(28) }
+            ).apply { topMargin = dp(22) }
         })
 
         countdownText = textView("", 12f, colDim, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, 0)
+            setPadding(0, dp(10), 0, 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -334,7 +334,7 @@ class BlockOverlay(private val context: Context) {
 
         body.addView(textView("Learn more", 13f, colLink, Typeface.DEFAULT).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(18), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         })
 
         scroll.addView(body)
@@ -352,11 +352,11 @@ class BlockOverlay(private val context: Context) {
                 shape = GradientDrawable.OVAL
                 setColor(colGreen)
             }
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            layoutParams = android.widget.FrameLayout.LayoutParams(dp(56), dp(56)).apply {
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(52), dp(52)).apply {
                 gravity = Gravity.END or Gravity.BOTTOM
-                rightMargin = dp(16)
-                bottomMargin = dp(16)
+                rightMargin = dp(14)
+                bottomMargin = dp(12)
             }
         })
         root.addView(contentHolder)
@@ -377,7 +377,7 @@ class BlockOverlay(private val context: Context) {
     private fun stepRow(n: Int, text: String): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(9), 0, 0)
+            setPadding(0, dp(7), 0, 0)
             addView(textView("$n.", 15f, colText, Typeface.DEFAULT_BOLD).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(24), LinearLayout.LayoutParams.WRAP_CONTENT)
             })
@@ -408,7 +408,7 @@ class BlockOverlay(private val context: Context) {
     private fun infoRow(value: String, right: String, rightColor: Int = colText): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(14), 0, dp(14))
+            setPadding(0, dp(12), 0, dp(12))
             addView(textView(value, 14f, colDim, Typeface.DEFAULT).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })

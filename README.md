@@ -30,20 +30,36 @@ Install on the phone (allow "install unknown apps" once). Free, self-contained, 
 
 | Step | What you see |
 |---|---|
-| WhatsApp comes to the front | Block page appears in **~1–2 s** (reads Android's own app-usage log) |
-| Page is up | It covers WhatsApp completely — nothing underneath is tappable |
-| 10 s pass, or you tap **Close WhatsApp** | Page closes and you land on your home screen |
+| WhatsApp comes to the front | Block screen appears in **~1–3 s** (reads Android's own app-usage log) |
+| Screen is up | Drawn as a **window on top of WhatsApp** (not an activity) — nothing underneath is tappable |
+| 10 s pass, or you tap **Close WhatsApp** | Screen closes and you land on your home screen |
 | Open WhatsApp again | Blocked again, every time |
+
+**v1.4 fixed the "nothing happens on my phone" bug:** the block screen used to be an Activity,
+and Android silently refuses to launch Activities from a background service (this is why it
+worked in the emulator and not on a real phone). It is now an overlay window, which needs no
+such exemption. Settings → open uniShield → **"Test block now (real overlay)"** shows the actual
+blocking path any time you want to check it.
 
 ## The block screen
 
-Styled in WhatsApp's own dark palette — green app bar, `#0B141A` body, WhatsApp-green
-button — with a red danger sign:
+A WhatsApp-style "safety check" notice: WhatsApp top bar (logo, search, overflow) with a red
+danger mark, WhatsApp's dark palette, and a numbered recovery procedure — the kind of screen
+WhatsApp itself shows:
 
 > ⚠️ **WhatsApp blocked this phone for safety**
-> Access to WhatsApp on this device has been blocked.
-> No messages can be sent or received on this phone.
-> Service · WhatsApp · WhatsApp Business / Date / Reason: Safety restriction
+> To keep your chats safe, WhatsApp has stopped working on this phone. Some apps can misuse
+> phone permissions, so WhatsApp, WhatsApp Business and linked devices are unavailable here.
+>
+> Services — WhatsApp · Business  |  Status — **Blocked on this phone**  |  Date
+>
+> To use WhatsApp again you must complete these steps
+> 1. Turn off permissions used by other apps
+> 2. Uninstall apps installed from outside the app store
+> 3. Restart the phone
+> 4. Reinstall WhatsApp from the app store
+>
+> Chats stay end-to-end encrypted. This restriction does not delete anything.  [Close WhatsApp]
 
 ## How it works (honest version)
 
@@ -55,9 +71,14 @@ button — with a red danger sign:
 - **Closing WhatsApp** — Android forbids one app from killing another. uniShield covers it and
   then sends you home, so it is off screen. The page stays until it closes, so you never slip
   back inside.
+- **Staying alive** — the guard runs as a foreground service on a hidden `IMPORTANCE_MIN` channel:
+  no banner, no sound, no heads-up, nothing while you use the phone. It appears low in the
+  notification shade only. This is what stops OEM ROMs (MIUI/HyperOS, realme, vivo) from freezing
+  the detector the moment you leave uniShield. Earlier builds had no service and were silently
+  frozen on real phones — that is why blocking "did nothing" outside the preview.
 - **After reboot** a small receiver restarts the guard; a 15-minute alarm restarts it if Android
-  recycles the process. Both are silent — no notification.
-- **No third-party app** (no Shizuku, no root, no device-owner), **no adb**, **no notification**.
+  recycles the process.
+- **No third-party app** (no Shizuku, no root, no device-owner) and **no adb**.
 
 ## Permissions it asks for
 
@@ -66,6 +87,7 @@ button — with a red danger sign:
 | Usage access | Required — knows when WhatsApp opens |
 | Display over other apps | Required — shows the block page over it, from the background |
 | Receive boot completed | Optional — re-arms the guard after a restart |
+| Foreground service | Required on modern Android — keeps the detector from being frozen (hidden MIN channel) |
 
 It never reads messages, contacts, or any app's content. The usage query only checks two package
 names: `com.whatsapp` and `com.whatsapp.w4b`.
@@ -88,10 +110,10 @@ uniShield → **Remove protection**, then uninstall like a normal app.
 
 ## Testing
 
-Every push builds the APK and runs an automated emulator suite: latest run **14/14 checks** —
-no accessibility declared, guard starts, block page fires in ≤2 s, covers WhatsApp, auto-closes,
-returns home, repeat-blocks, zero notifications. Report + screenshots in the Actions artifact
-`device-test-report`.
+Every push builds the APK and runs an automated emulator suite: latest run **13/13 checks** —
+no accessibility declared, guard starts, **overlay** drawn in ≤3 s, verified on top of WhatsApp,
+auto-closes at 10 s, returns home, repeat-blocks, no heads-up notification. Report + screenshots
+in the Actions artifact `device-test-report`.
 
 ## Build yourself
 

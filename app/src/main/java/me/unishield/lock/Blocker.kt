@@ -4,8 +4,7 @@ import android.content.Context
 
 /**
  * The blocked-app list and simple package helpers.
- * (Device-owner complexities were removed — v1.2 blocks via the Accessibility
- * service and optionally Shizuku, no computer required.)
+ * v1.3 blocks via Usage access + overlay only (no accessibility, no adb).
  */
 object Blocker {
 
@@ -20,7 +19,7 @@ object Blocker {
 
     fun installedBlocked(ctx: Context): List<String> = BLOCKED.filter { isInstalled(ctx, it) }
 
-    /** True when the OS itself has the package disabled (Shizuku hard-block). */
+    /** True when the OS itself has the package disabled. */
     fun isDisabled(ctx: Context, pkg: String): Boolean = try {
         !ctx.packageManager.getApplicationInfo(pkg, 0).enabled
     } catch (_: Throwable) {

@@ -43,30 +43,36 @@ class TestResultActivity : Activity() {
     private fun runTests(): List<Triple<String, Boolean, String>> {
         val out = mutableListOf<Triple<String, Boolean, String>>()
 
-        val a11y = ShieldAccessibilityService.running
-        out.add(Triple("Accessibility blocker (REQUIRED)", a11y,
-            if (a11y) "active — blocks the moment WhatsApp opens" else "enable it in the app"))
+        val usage = try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (android.os.Build.VERSION.SDK_INT >= 29)
+                appOps.unsafeCheckOpNoThrow(
+                    android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), packageName
+                )
+            else @Suppress("DEPRECATION") appOps.checkOpNoThrow(
+                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), packageName
+            )
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (_: Throwable) { false }
+        out.add(Triple("Usage access (REQUIRED)", usage,
+            if (usage) "live — detects WhatsApp opening" else "grant it in the app"))
 
-        val shizukuInstalled = ShizukuShell.isInstalled(this)
-        out.add(Triple("Shizuku installed (optional)", shizukuInstalled,
-            if (shizukuInstalled) "increases block strength" else "not installed"))
+        val overlay = android.provider.Settings.canDrawOverlays(this)
+        out.add(Triple("Display over other apps (REQUIRED)", overlay,
+            if (overlay) "live — shows block page" else "grant it in the app"))
 
-        val shizuku = ShizukuShell.hasPermission()
-        out.add(Triple("Shizuku connected (optional)", shizuku,
-            if (shizuku) "complete block available" else "connect for OS-level kill"))
+        out.add(Triple("Accessibility NOT used", true,
+            "UPI/Google Pay payments are not affected"))
+
+        val guard = GuardService.running
+        out.add(Triple("Guard service running", guard,
+            if (guard) "polls the usage log every 350 ms" else "open uniShield to start it"))
 
         val installed = Blocker.installedBlocked(this)
         out.add(Triple("Blocked app installed", installed.isNotEmpty(),
             if (installed.isEmpty()) "install WhatsApp to test" else installed.joinToString()))
-
-        installed.forEach { pkg ->
-            val disabled = Blocker.isDisabled(this, pkg)
-            out.add(Triple("  $pkg disabled at OS level", disabled,
-                if (disabled) "cannot be launched at all" else "block screen will handle it"))
-        }
-
-        val guard = GuardService.running
-        out.add(Triple("Guard service running", guard, "no notification, starts with blocker"))
 
         return out
     }

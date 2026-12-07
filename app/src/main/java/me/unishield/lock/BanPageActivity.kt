@@ -24,7 +24,7 @@ import android.widget.TextView
  *
  * - Outermost window: nothing underneath is visible or tappable.
  * - Stays until WhatsApp is closed; auto-closes after AUTO_CLOSE_MS.
- * - "Close WhatsApp" sends the app home and, with Shizuku connected, hard-stops it.
+ * - "Close WhatsApp" closes the page and sends the device home, leaving WhatsApp.
  * - Deliberately NO fake "banned" claim: looks like a legitimate device policy screen.
  */
 class BanPageActivity : Activity() {
@@ -101,10 +101,7 @@ class BanPageActivity : Activity() {
         if (closing) return
         closing = true
 
-        // Kill it if possible (Shizuku), otherwise send it home from the guard.
-        if (ShizukuShell.hasPermission()) {
-            Blocker.BLOCKED.forEach { ShizukuShell.forceStop(it) }
-        }
+        // Ask the guard to leave the app (HOME intent) after we close.
         try {
             sendBroadcast(Intent(GuardService.ACTION_CLOSE_APP).setPackage(packageName))
         } catch (_: Throwable) {

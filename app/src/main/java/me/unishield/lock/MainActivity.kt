@@ -43,12 +43,17 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(buildUi())
-        askNotificationPermission()
+        if (hasUsageAccess() && Settings.canDrawOverlays(this)) {
+            startService(Intent(this, GuardService::class.java))
+        }
         refresh()
     }
 
     override fun onResume() {
         super.onResume()
+        if (hasUsageAccess() && Settings.canDrawOverlays(this) && !GuardService.running) {
+            startService(Intent(this, GuardService::class.java))
+        }
         refresh()
     }
 
@@ -79,22 +84,6 @@ class MainActivity : Activity() {
         permsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(permsBox)
 
-        // ---- optional: shizuku
-        root.addView(sectionLabel("OPTIONAL — complete block (Shizuku)"))
-        root.addView(dim(
-            "Without Shizuku, the block screen appears the instant WhatsApp opens and WhatsApp is sent " +
-            "to the home screen (Android does not let a normal app kill another app).\n\n" +
-            "For a truly dead app — even reopened from Recents — connect Shizuku (free app, 2-minute " +
-            "setup on the phone itself, no computer, no adb):"
-        ))
-        root.addView(actionButton("1 · Get Shizuku", cardColor, textColor) { openShizuku() })
-        root.addView(actionButton("2 · Start Shizuku & allow uniShield", cardColor, textColor) {
-            startShizuku()
-        })
-        root.addView(actionButton("3 · Hard-block now (needs Shizuku)", cardColor, accent) {
-            hardBlock()
-        })
-
         // ---- actions
         root.addView(sectionLabel("TEST"))
         root.addView(actionButton("Preview block screen", cardColor, textColor) {
@@ -117,43 +106,51 @@ class MainActivity : Activity() {
         statusBox.removeAllViews()
         permsBox.removeAllViews()
 
-        val a11y = isAccessibilityEnabled()
-        val shizukuReady = ShizukuShell.hasPermission()
-        val shizukuInstalled = ShizukuShell.isInstalled(this)
+        val usage = hasUsageAccess()
+        val overlay = Settings.canDrawOverlays(this)
+        val guard = GuardService.running
+        val armed = usage && overlay && guard
         val whatsappInstalled = Blocker.installedBlocked(this).isNotEmpty()
 
         statusBox.addView(statusLine(
-            if (a11y) "BLOCKING ACTIVE" else "NOT ARMED — enable Accessibility for uniShield",
-            if (a11y) accent else danger, 16f, Typeface.BOLD
+            if (armed) "BLOCKING ACTIVE"
+            else "NOT ARMED — enable the 2 permissions below",
+            if (armed) accent else danger, 16f, Typeface.BOLD
         ))
         statusBox.addView(statusLine(
-            if (a11y) "WhatsApp is blocked the moment it opens."
-            else "Tap the Accessibility row below to turn it on.",
+            if (armed) "WhatsApp is covered the moment it opens."
+            else "uniShield needs Usage access and Display over apps.",
             dimColor
         ))
         statusBox.addView(statusLine(
-            "Shizuku complete-block: " + if (shizukuReady) "CONNECTED" else "not connected",
-            if (shizukuReady) accent else dimColor
+            "No accessibility used · UPI payments unaffected",
+            accent
         ))
         statusBox.addView(statusLine(
             "WhatsApp installed: " + if (whatsappInstalled) "yes (being blocked)" else "no",
             dimColor
         ))
 
-        // ---- permission rows (tap = exact page)
         permRow(
-            "Accessibility service",
-            "REQUIRED · detects WhatsApp instantly and closes it",
-            a11y
-        ) { openAccessibilitySettings() }
+            "Usage access",
+            "REQUIRED · tells uniShield when WhatsApp opens",
+            usage
+        ) { openUsageAccess() }
 
         permRow(
-            if (shizukuInstalled) "Shizuku permission" else "Shizuku (not installed)",
-            "OPTIONAL · complete block, survives Recents",
-            shizukuReady
+            "Display over other apps",
+            "REQUIRED · shows the block page and leaves the app",
+            overlay
+        ) { openOverlay() }
+
+        permRow(
+            "Guard service",
+            if (guard) "RUNNING · tap to stop" else "STOPPED · tap to start",
+            guard
         ) {
-            if (!shizukuInstalled) openShizuku()
-            else startShizuku()
+            if (GuardService.running) stopService(Intent(this, GuardService::class.java))
+            else startService(Intent(this, GuardService::class.java))
+            refresh()
         }
     }
 
@@ -198,35 +195,48 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ settings intents (exact pages)
 
-    private fun isAccessibilityEnabled(): Boolean {
-        if (ShieldAccessibilityService.running) return true
-        return try {
-            val expected = ComponentName(this, ShieldAccessibilityService::class.java).flattenToString()
-            (Settings.Secure.getString(
-                contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            ) ?: "").split(":").any { it.equals(expected, ignoreCase = true) }
-        } catch (_: Throwable) {
-            false
-        }
+    private fun hasUsageAccess(): Boolean = try {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= 29)
+            appOps.unsafeCheckOpNoThrow(
+                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(), packageName
+            )
+        else @Suppress("DEPRECATION") appOps.checkOpNoThrow(
+            android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(), packageName
+        )
+        mode == android.app.AppOpsManager.MODE_ALLOWED
+    } catch (_: Throwable) {
+        false
     }
 
-    /** Opens the accessibility page; OEMs hide the toggle deep inside, so hint clearly. */
-    private fun openAccessibilitySettings() {
+    /** Opens the Usage access page; tries package-scoped first, then OEM paths. */
+    private fun openUsageAccess() {
         val attempts = listOf(
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            // MIUI / HyperOS accessibility lives under Security Center
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
             Intent().setClassName(
                 "com.miui.securitycenter",
-                "com.miui.permcenter.accessibility.accessibilityscreen.AccessibilityActivity"
-            ),
-            Intent().setClassName(
-                "com.miui.securitycenter",
-                "com.miui.permcenter.accessibility.AccessibilityActivity"
-            )
+                "com.miui.permcenter.permissions.PermissionsEditorActivity"
+            ).putExtra("extra_pkgname", packageName)
         )
         openWithFallback(
             attempts,
-            "Turn ON uniShield under \"Installed services\" / \"Downloaded apps\""
+            "Find uniShield in the list and turn \"Permit usage access\" ON"
+        )
+    }
+
+    /** Opens the Display-over-apps page for uniShield directly. */
+    private fun openOverlay() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        openWithFallback(
+            attempts,
+            "Turn ON \"Display over other apps\" (Allow display over other apps)"
         )
     }
 
@@ -242,64 +252,19 @@ class MainActivity : Activity() {
                 // next
             }
         }
-        toast("Open Settings → Accessibility → uniShield")
+        toast("Open Settings → Apps → Special access → uniShield")
     }
 
     // ------------------------------------------------------------------ shizuku
 
-    private fun openShizuku() {
-        val isInstalled = ShizukuShell.isInstalled(this)
-        if (isInstalled) {
-            try {
-                startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
-                toast("Start Shizuku (Wireless debugging → Start), then come back")
-                return
-            } catch (_: Throwable) {
-            }
-        }
-        // Official download page
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-        } catch (_: Throwable) {
-            toast("Open https://shizuku.rikka.app/download/")
-        }
-    }
-
-    private fun startShizuku() {
-        if (!ShizukuShell.isInstalled(this)) {
-            openShizuku()
-            return
-        }
-        try {
-            startActivity(packageManager.getLaunchIntentForPackage(ShizukuShell.SHIZUKU_PKG))
-        } catch (_: Throwable) {
-        }
-        toast("Shizuku is optional. The Accessibility blocker already stops WhatsApp staying open.")
-        refresh()
-    }
-
-    private fun hardBlock() {
-        if (!ShizukuShell.hasPermission()) {
-            toast("Connect Shizuku first (steps 1–2 above)")
-            return
-        }
-        toast("OS-level disable needs a computer (see README). The block screen + home-kick already runs fully on-device.")
-    }
-
     private fun confirmRemoveProtection() {
         AlertDialog.Builder(this)
             .setTitle("Remove protection?")
-            .setMessage("Re-enables WhatsApp, turns off the Accessibility blocker and the guard.")
+            .setMessage("Stops the guard so WhatsApp opens normally again.")
             .setPositiveButton("Remove") { _, _ ->
                 try {
-                    Blocker.BLOCKED.forEach {
-                        ShizukuShell.enableUser(it)
-                        ShizukuShell.forceStop(it)
-                    }
-                    startService(
-                        Intent(this, GuardService::class.java).setAction(GuardService.ACTION_CLOSE_APP)
-                    )
-                    toast("Protection removed")
+                    stopService(Intent(this, GuardService::class.java))
+                    toast("Protection removed — you can uninstall uniShield")
                 } catch (_: Throwable) {
                     toast("Removed")
                 }
@@ -307,14 +272,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun askNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
     }
 
     // ------------------------------------------------------------------ helpers
